@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Patch bytes are fingerprinted in react-native-platform.json; never convert them.
+patches/*.patch -text

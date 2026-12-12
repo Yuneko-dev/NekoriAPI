@@ -1,0 +1,101 @@
+import type {
+  Chapter,
+  ChapterPage,
+  Details,
+  Page,
+  Work,
+} from '../sdk/content-types';
+import { ChapterLayout, ContentType, WorkStatus } from '../sdk/enums';
+import { member, optionalText, record, stringArray, text } from './assertions';
+import { assertPageNumber, validatePage } from './content';
+import { isReleasedAt } from './dates';
+
+/** Paths are opaque identities; validate their type without changing their bytes. */
+export function validateWork(value: unknown): asserts value is Work {
+  record(value, 'Work');
+  text(value.path, 'Work path');
+  text(value.title, 'Work title');
+  optionalText(value.cover, 'Work cover');
+  if (value.contentType !== undefined)
+    member(value.contentType, Object.values(ContentType), 'work content type');
+}
+
+export function validateChapter(value: unknown): asserts value is Chapter {
+  record(value, 'Chapter');
+  text(value.path, 'Chapter path');
+  text(value.title, 'Chapter title');
+  optionalText(value.cover, 'Chapter cover');
+  optionalText(value.page, 'Chapter volume label');
+  if (value.contentType !== undefined)
+    member(
+      value.contentType,
+      Object.values(ContentType),
+      'chapter content type',
+    );
+  if (
+    value.number !== undefined &&
+    (typeof value.number !== 'number' || !Number.isFinite(value.number))
+  )
+    throw new Error('Chapter number must be finite');
+  if (
+    value.releasedAt !== undefined &&
+    (typeof value.releasedAt !== 'string' || !isReleasedAt(value.releasedAt))
+  )
+    throw new Error('Invalid chapter releasedAt timestamp');
+  if (value.scanlators !== undefined)
+    stringArray(value.scanlators, 'Chapter scanlators');
+}
+
+export function validateChapterPage(
+  value: unknown,
+): asserts value is ChapterPage {
+  record(value, 'Chapter page');
+  if (!Array.isArray(value.chapters))
+    throw new Error('Chapter page requires a chapters array');
+  for (const chapter of value.chapters) validateChapter(chapter);
+}
+
+export function validateDetails(
+  value: unknown,
+  hasChapterPage = true,
+): asserts value is Details {
+  validateWork(value);
+  const details = value as unknown as Record<string, unknown>;
+  for (const name of ['alternativeNames', 'authors', 'artists', 'genres'])
+    if (details[name] !== undefined) stringArray(details[name], name);
+  optionalText(details.summary, 'Work summary');
+  if (details.status !== undefined)
+    member(details.status, Object.values(WorkStatus), 'work status');
+  if (
+    details.ratingOutOfFive !== undefined &&
+    (typeof details.ratingOutOfFive !== 'number' ||
+      !Number.isFinite(details.ratingOutOfFive) ||
+      details.ratingOutOfFive < 0 ||
+      details.ratingOutOfFive > 5)
+  )
+    throw new Error('Work rating must be between 0 and 5');
+  member(details.layout, Object.values(ChapterLayout), 'chapter layout');
+  validateChapterPage(details);
+  if (details.layout === ChapterLayout.Paged) {
+    if (!hasChapterPage)
+      throw new Error('Paged details require getChapterPage');
+    if (details.totalPages === undefined)
+      throw new Error('Paged details require totalPages');
+    assertPageNumber(1, details.totalPages as number);
+  } else if (details.totalPages !== undefined)
+    throw new Error('Only paged details may declare totalPages');
+  if (
+    details.layout === ChapterLayout.Volume &&
+    !details.chapters.some(chapter => chapter.page?.trim())
+  )
+    throw new Error('Volume details require a chapter volume label');
+}
+
+export function validateWorkPage(
+  page: number,
+  value: unknown,
+): asserts value is Page<Work> {
+  record(value, 'Work page');
+  validatePage(page, value as unknown as Page<Work>);
+  for (const work of value.items as unknown[]) validateWork(work);
+}

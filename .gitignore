@@ -1,0 +1,41 @@
+# Installed dependencies and package-manager caches
+node_modules/
+.pnpm-store/
+.npm/
+
+# Generated build and test output
+dist/
+build/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+*.tgz
+
+# Tool caches and local logs
+.cache/
+.turbo/
+.eslintcache
+.prettiercache
+*.log
+
+# Local environment; keep shareable examples eligible for Git
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Temporary and backup files
+/tmp/
+/temp/
+*.tmp
+*.bak
+*~
+*.swp
+*.swo
+
+# Machine-specific editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

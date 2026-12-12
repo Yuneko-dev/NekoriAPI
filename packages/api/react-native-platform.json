@@ -1,0 +1,11 @@
+{
+  "reactNativeVersion": "0.87.0",
+  "hermesVersion": "250829098.0.16",
+  "patches": {
+    "@react-native__gradle-plugin@0.87.0.patch": "3f856f848f4de5308942df8f5ac66d903fbe7043d3047c9f78b8a815f25eba77",
+    "react-native-nitro-buffer@0.2.2.patch": "79402387fdcc0c2585a296bad0fc559996d85a862e65f4a945617ac9409059fd",
+    "react-native-nitro-modules@0.37.1.patch": "a9e89ccd468778209c4f747ca5fe041cd888cfb8ff85053f5d5ae0bce6e5ea17",
+    "react-native-quick-crypto@1.1.7.patch": "c4228c503b6774aa0e9875a932f33d6d2d866ef6d0088b698a529c64dc1ba624",
+    "whatwg-fetch@3.6.20.patch": "bc295d34dc604bf70033afedb72cc3ff0ecec17229b957b5b714106fc521eac6"
+  }
+}

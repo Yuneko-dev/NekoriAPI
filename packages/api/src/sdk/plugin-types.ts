@@ -1,0 +1,94 @@
+import type {
+  ChapterPage,
+  ChapterResult,
+  Details,
+  HomepageAction,
+  HomepageEntry,
+  NonEmpty,
+  Page,
+  Work,
+} from './content-types';
+import type {
+  Context,
+  ImageRequestInit,
+  Operation,
+  ResolveBaseUrlInput,
+  SettingsDefinitionContext,
+} from './context-types';
+import { ChangeCause, NekoriEvents } from './enums';
+import type {
+  Awaitable,
+  FilterNode,
+  InputValue,
+  JsonValue,
+  Option,
+  Path,
+  SettingNode,
+  Values,
+} from './input-types';
+import type { Manifest } from './manifest-types';
+export interface PluginDefinition extends Manifest {
+  readonly imageRequestInit?: ImageRequestInit; // LNReader-compatible defaults incl UA.
+  renderHomepage(ctx: Context): Awaitable<NonEmpty<HomepageEntry>>;
+  getFilters?(ctx: Context): Awaitable<readonly FilterNode[]>;
+  getSettings?(
+    ctx: SettingsDefinitionContext,
+  ): Awaitable<readonly SettingNode[]>;
+  resolveBaseUrl?(input: ResolveBaseUrlInput): Awaitable<string>;
+  search?(
+    input: Operation<{ query: string; page: number; filters: Values }>,
+  ): Awaitable<Page<Work>>;
+  details(input: Operation<{ path: Path }>): Awaitable<Details>;
+  /** REQUIRED when details reports Paged. Page n works without fetching pages 1..n-1. */
+  getChapterPage?(
+    input: Operation<{ path: Path; page: number }>,
+  ): Awaitable<ChapterPage>;
+  chapter(
+    input: Operation<{ path: Path; work: Path }>,
+  ): Awaitable<ChapterResult>;
+  resolveUrl?(
+    input: Operation<{ path: Path; kind: 'work' | 'chapter' }>,
+  ): Awaitable<string>;
+}
+
+// Request payloads and broadcasts are plain data; ctx capabilities stay LOCAL to the core.
+export interface RequestMap {
+  [NekoriEvents.HomepageAction]: {
+    input: Operation<{
+      action: HomepageAction;
+      page: number;
+      filters: Values;
+    }>;
+    output: Page<Work>;
+  };
+  [NekoriEvents.FilterInput]: {
+    input: Operation<{ key: string; query: string; values: Values }>;
+    output: readonly Option[];
+  };
+}
+export type Presence<T> =
+  | { readonly present: false }
+  | { readonly present: true; readonly value: T };
+export interface Change<T> {
+  readonly key: string;
+  readonly oldValue: Presence<T>;
+  readonly newValue: Presence<T>;
+  readonly cause: ChangeCause;
+}
+export interface BroadcastMap {
+  [NekoriEvents.SettingChange]: Operation<Change<InputValue>>;
+  [NekoriEvents.StorageChange]: Operation<Change<JsonValue>>;
+}
+export interface PluginEvents {
+  handle<K extends keyof RequestMap>(
+    event: K,
+    handler: (
+      input: RequestMap[K]['input'],
+    ) => Awaitable<RequestMap[K]['output']>,
+  ): this;
+  on<K extends keyof BroadcastMap>(
+    event: K,
+    listener: (input: BroadcastMap[K]) => Awaitable<void>,
+  ): this;
+}
+export type SourcePlugin = Readonly<PluginDefinition>;

@@ -1,0 +1,113 @@
+import type { ChapterResult, HomepageEntry, Page } from '../sdk/content-types';
+import { ChapterState, ContentType, HomepageType } from '../sdk/enums';
+import { member, record, text } from './assertions';
+export {
+  validateChapter,
+  validateChapterPage,
+  validateDetails,
+  validateWork,
+  validateWorkPage,
+} from './works';
+
+export function validateHomepage(
+  value: unknown,
+): asserts value is readonly HomepageEntry[] {
+  if (!Array.isArray(value) || !value.length)
+    throw new Error('Homepage must contain at least one entry');
+  const entries = value as readonly HomepageEntry[];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    record(entry, 'Homepage entry');
+    if (entry.type === HomepageType.Custom) {
+      text(entry.title, 'Homepage title', true);
+      text(entry.value, 'Homepage value', true);
+    }
+    member(entry.type, Object.values(HomepageType), 'homepage type');
+    const key = JSON.stringify([
+      entry.type,
+      entry.type === HomepageType.Custom ? entry.value : null,
+    ]);
+    if (seen.has(key)) throw new Error('Duplicate homepage action');
+    seen.add(key);
+  }
+}
+
+export function assertPageNumber(page: number, totalPages?: number): void {
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    (totalPages !== undefined &&
+      (!Number.isSafeInteger(totalPages) ||
+        totalPages < 1 ||
+        page > totalPages))
+  )
+    throw new Error(
+      'Page must be a positive safe integer within totalPages when known',
+    );
+}
+
+/** Browse/search pagination metadata only; does not validate every work's fields. */
+export function validatePage<T>(
+  page: number,
+  value: unknown,
+): asserts value is Page<T> {
+  record(value, 'Page');
+  const result = value as unknown as Page<T>;
+  if (
+    !result ||
+    !Array.isArray(result.items) ||
+    typeof result.hasNextPage !== 'boolean'
+  )
+    throw new Error('Page requires items and a boolean hasNextPage');
+  assertPageNumber(page, result.totalPages);
+  if (
+    (result.totalPages !== undefined &&
+      result.hasNextPage !== page < result.totalPages) ||
+    (result.hasNextPage && page === Number.MAX_SAFE_INTEGER)
+  )
+    throw new Error('hasNextPage contradicts the page bounds');
+}
+
+export function validateChapterResult(
+  value: unknown,
+): asserts value is ChapterResult {
+  record(value, 'Chapter result');
+  const result = value as unknown as ChapterResult;
+  if (!Object.values(ChapterState).includes(result.state))
+    throw new Error('Invalid chapter state');
+  if (
+    result.contentType !== undefined &&
+    !Object.values(ContentType).includes(result.contentType)
+  )
+    throw new Error('Invalid content type');
+  for (const fieldValue of [result.html, result.injectDocumentStartJavaScript])
+    if (fieldValue !== undefined && typeof fieldValue !== 'string')
+      throw new Error('Invalid chapter text');
+  for (const fieldValue of [result.noCache, result.noPrefetch])
+    if (fieldValue !== undefined && typeof fieldValue !== 'boolean')
+      throw new Error('Invalid chapter policy');
+  if (result.origin !== undefined) {
+    const url = new URL(result.origin);
+    if (!/^https?:$/.test(url.protocol) || url.origin !== result.origin)
+      throw new Error('Expected a canonical exact HTTP(S) origin');
+  }
+  if (result.state === ChapterState.Checkpoint) {
+    if (
+      typeof result.message !== 'string' ||
+      !result.message.trim() ||
+      result.noCache !== true ||
+      result.noPrefetch !== true
+    )
+      throw new Error('Checkpoint requires message and no-cache/no-prefetch');
+  } else if (
+    !result.html?.trim() &&
+    !result.injectDocumentStartJavaScript?.trim()
+  ) {
+    throw new Error(
+      'Ready chapter needs HTML or an explicit document-start producer',
+    );
+  }
+  if (result.state === ChapterState.Ready && result.message !== undefined)
+    throw new Error('Ready chapter cannot include checkpoint message');
+  // This validates DATA only; it does not authorize origin or execute document-start code.
+}
