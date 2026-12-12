@@ -14,7 +14,7 @@ import {
 } from '../schema/schema';
 import type { Context, SettingsDefinitionContext } from './context-types';
 import { NekoriEvents } from './enums';
-import { guardMethod, guardPageMethod } from './guards';
+import { FilterSchemaError, guardMethod, guardPageMethod } from './guards';
 import { resolvePluginLanguage } from './language';
 import type {
   PluginDefinition,
@@ -112,11 +112,17 @@ export function definePlugin(
           getFilters: guardMethod(
             async function (this: SourcePlugin, ctx) {
               const nodes = await definition.getFilters!.call(this, ctx);
-              validateFilters(nodes);
-              assertAutocompleteHandler(
-                nodes,
-                registry.requests.has(NekoriEvents.FilterAutocomplete),
-              );
+              try {
+                validateFilters(nodes);
+                assertAutocompleteHandler(
+                  nodes,
+                  registry.requests.has(NekoriEvents.FilterAutocomplete),
+                );
+              } catch (error) {
+                throw new FilterSchemaError(
+                  error instanceof Error ? error.message : 'Invalid filters',
+                );
+              }
               return nodes;
             },
             (ctx: Context) => ctx.signal,

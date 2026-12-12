@@ -97,6 +97,45 @@ test('legacy omitted filters retain descriptor identity/getters while submitted 
   assert.equal(fields.enabled.value, false);
 });
 
+test('legacy sentinels and duplicate choices are UI-safe without rewriting plugin descriptors', async () => {
+  for (const version of [undefined, 1, 2]) {
+    const runtime = init();
+    const source = await runtime.load('legacy', `
+      module.exports.default = {
+        id:'legacy', name:'Legacy', version:'1', site:'https://example.org',
+        ${version ? 'isNekoriPlugin:true,minApiVersion:' + version + ',' : ''}
+        filters:{
+          sort:{type:'Picker',value:'',options:['hot','new']},
+          mode:{type:'Picker',value:'and',options:['any','yes','no']},
+          tags:{type:'Checkbox',value:[],options:[{label:'First',value:'a'},'b','a']},
+        },
+        pluginSettings:{hidden:{type:'Switch',value:''}},
+        popularNovels(page,{filters}) {
+          return page === 1 ? [{path:'result',name:JSON.stringify(filters)}] : [];
+        }
+      };`);
+    const { definitions, values } = await source.filters();
+    assert.deepEqual(values, { sort: '', mode: 'and', tags: [] });
+    assert.deepEqual(definitions[0].options.map(o => o.value), ['hot', 'new', '']);
+    assert.deepEqual(definitions[1].options.map(o => o.value), ['any', 'yes', 'no', 'and']);
+    assert.deepEqual(definitions[2].options, [
+      { label: 'First', value: 'a' }, { label: 'b', value: 'b' },
+    ]);
+    const home = await source.homepageAction({ action: { type: 'popular' }, page: 1 });
+    const original = JSON.parse(home.items[0].title);
+    assert.equal(original.sort.value, '');
+    assert.deepEqual(original.sort.options, ['hot', 'new']);
+    assert.equal(original.tags.options.length, 3);
+    const search = filters => source.search({ query: '', page: 1, filters });
+    assert.deepEqual(JSON.parse((await search(values)).items[0].title), original);
+    await assert.rejects(search({ ...values, mode: 'unknown' }), /Unknown option value/);
+    assert.deepEqual((await source.settings()).values, { hidden: false });
+    await source.settingSet({ storageKey: 'hidden', value: true });
+    assert.deepEqual((await source.settings()).values, { hidden: true });
+    await assert.rejects(source.settingSet({ storageKey: 'hidden', value: '' }), /boolean/);
+  }
+});
+
 test('legacy settings are canonical and validated writes preserve the original raw storage key', async () => {
   const storage = createMemoryStorage();
   const runtime = init({ storage });

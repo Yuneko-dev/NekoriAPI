@@ -1,4 +1,7 @@
-import { flattenSettings } from '../runtime/operation-context';
+import {
+  assertContextCurrent,
+  flattenSettings,
+} from '../runtime/operation-context';
 import {
   cloneJsonValue,
   type Context,
@@ -11,6 +14,7 @@ import {
   validateValues,
   type Values,
 } from '../sdk';
+import { FilterSchemaError } from '../sdk/guards';
 
 export function filterValues(
   nodes: readonly FilterNode[],
@@ -42,8 +46,25 @@ export async function filtersFor(
       event: NekoriEvents.HomepageAction | NekoriEvents.FilterAutocomplete,
     ): boolean;
   },
+  optionalDefaults = false,
 ): Promise<readonly FilterNode[]> {
-  const nodes = cloneJsonValue((await plugin.getFilters?.(ctx)) ?? []);
+  let raw: unknown;
+  try {
+    raw = await plugin.getFilters?.(ctx);
+  } catch (error) {
+    // A separate dynamic filter endpoint can be offline on the homepage.
+    // Never suppress cancellation or validation of a returned schema.
+    if (
+      !optionalDefaults ||
+      error instanceof FilterSchemaError ||
+      (error instanceof Error &&
+        (error.name === 'AbortError' || error.name === 'TimeoutError'))
+    )
+      throw error;
+    assertContextCurrent(ctx);
+    return [];
+  }
+  const nodes = cloneJsonValue(raw ?? []);
   validateFilters(nodes);
   if (
     flattenSettings(nodes as readonly any[]).some(

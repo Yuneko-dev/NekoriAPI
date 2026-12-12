@@ -3,6 +3,10 @@ import type { Operation } from './context-types';
 import type { Awaitable } from './input-types';
 import type { SourcePlugin } from './plugin-types';
 import { runWithSignal } from './signal';
+
+/** Distinguish a malformed returned schema from an unavailable filter provider. */
+export class FilterSchemaError extends Error {}
+
 export function guardMethod<Input, Output>(
   method: (input: Input) => Awaitable<Output>,
   signalOf: (input: Input) => AbortSignal,

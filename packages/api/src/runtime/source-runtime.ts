@@ -269,7 +269,12 @@ export class SourceRuntime {
       throw new Error(
         `Plugin homepage does not declare selected action ${action?.type}`,
       );
-    const schema = await filtersFor(this.plugin, ctx, this.dispatcher);
+    const schema = await filtersFor(
+      this.plugin,
+      ctx,
+      this.dispatcher,
+      !this.compatibility && args.filters === undefined,
+    );
     const value = await this.dispatcher.request(NekoriEvents.HomepageAction, {
       ctx,
       action,

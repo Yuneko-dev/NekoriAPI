@@ -45,6 +45,22 @@ test('an unavailable dynamic filter schema cannot block a plain keyword search',
   await assert.rejects(source.search({query:'',page:1,filters:{}}), /schema offline/);
 });
 
+test('an unfiltered V3 homepage survives an offline filter endpoint, not invalid input or cancellation', async () => {
+  const home = { action: { type: 'popular' }, page: 1 };
+  const load = methods => init().load('fixture', v3Source({ methods }));
+  const offline = await load("async getFilters(){ throw new Error('schema offline'); },");
+  const item = (await offline.homepageAction(home)).items[0];
+  assert.deepEqual(JSON.parse(item.title).filters, {});
+  await assert.rejects(offline.homepageAction({ ...home, filters: {} }), /schema offline/);
+  await assert.rejects(offline.filters(), /schema offline/);
+  const cancelled = await load("getFilters(){ throw Object.assign(new Error('cancelled'), {name:'AbortError'}); },");
+  await assert.rejects(cancelled.homepageAction(home), /cancelled/);
+  const invalid = await load("getFilters(){ return [{type:'picker',key:'tag',label:'Tag',options:[],defaultValue:''}]; },");
+  await assert.rejects(invalid.homepageAction(home), /Unknown option value/);
+  const valid = await load("getFilters(){ return [{type:'switch',key:'flag',label:'Flag',defaultValue:false}]; },");
+  await assert.rejects(valid.homepageAction({ ...home, filters: { flag: '' } }), /boolean/);
+});
+
 test('legacy filter-only searches dispatch popularNovels even without searchNovels', async () => {
   for (const version of [undefined, 1, 2]) {
     const source = await init().load('legacy', `
