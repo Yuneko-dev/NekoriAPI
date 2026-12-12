@@ -4,14 +4,15 @@ import {
   ContentType,
   validateChapterResult,
 } from '../sdk';
+import { content as canonicalContent } from './canonical-output';
 
-/** Resolve the canonical content contract before any deprecated native DTO conversion. */
+/** Resolve every source format through the same canonical content and capability checks. */
 export function effectiveChapterContent(
   result: ChapterResult,
   fallback: ContentType,
-  legacy = false,
 ): ChapterResult {
-  if (!legacy) validateChapterResult(result);
+  validateChapterResult(result);
+  result = canonicalContent(result);
   if (result.origin !== undefined)
     throw new Error(
       'TODO: explicit chapter origin overrides require native host support',

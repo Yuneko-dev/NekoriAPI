@@ -1,31 +1,27 @@
 import {
-  chapterContentDto,
-  chapterDto,
-  detailsDto,
-} from '../adapters/host-dto';
-import {
   assertPageNumber,
   type Chapter,
+  type ChapterPage,
+  type ChapterResult,
   ContentType,
   type Context,
+  type Details,
   type OperationSource,
   validateChapterPage,
   validateDetails,
   type Work,
 } from '../sdk';
+import * as canonical from './canonical-output';
 import { effectiveChapterContent } from './chapter-content';
 
-/** Hints are scoped to this plugin and the exact work/chapter pair, never a previous document. */
+/** Exact work/chapter hints never borrow state from an unrelated source or document. */
 export class SourceContent {
   private readonly works = new Map<string, ContentType | undefined>();
   private readonly chapters = new Map<
     string,
     Map<string, ContentType | undefined>
   >();
-  constructor(
-    private readonly plugin: OperationSource,
-    private readonly legacy = false,
-  ) {}
+  constructor(private readonly plugin: OperationSource) {}
   rememberWorks(works: readonly Work[]) {
     for (const work of works) this.touch(work.path, work.contentType);
   }
@@ -45,81 +41,49 @@ export class SourceContent {
     for (const chapter of chapters) map.set(chapter.path, chapter.contentType);
     this.chapters.set(work, map);
   }
-  async call(ctx: Context, method: string, args: any): Promise<unknown> {
-    switch (method) {
-      case 'parseNovel':
-      case 'details': {
-        const value = await this.plugin.details({ ctx, path: args.path });
-        validateDetails(
-          value,
-          typeof this.plugin.getChapterPage === 'function',
-        );
-        this.touch(args.path, value.contentType);
-        this.chapters.delete(args.path);
-        this.rememberChapters(args.path, value.chapters);
-        return method === 'details' ? value : detailsDto(value);
-      }
-      case 'parsePage':
-      case 'getChapterPage': {
-        if (!this.plugin.getChapterPage)
-          throw new Error('Plugin does not implement getChapterPage');
-        const page =
-          method === 'parsePage' &&
-          typeof args.page === 'string' &&
-          /^[1-9]\d*$/.test(args.page)
-            ? Number(args.page)
-            : args.page;
-        assertPageNumber(page);
-        const value = await this.plugin.getChapterPage({
-          ctx,
-          path: args.path,
-          page,
-        });
-        validateChapterPage(value);
-        this.rememberChapters(args.path, value.chapters);
-        return method === 'getChapterPage'
-          ? value
-          : {
-              chapters: value.chapters.map(chapter =>
-                chapterDto(chapter, String(page)),
-              ),
-            };
-      }
-      case 'parseChapter':
-      case 'chapter': {
-        if (
-          (method === 'chapter' || !this.legacy) &&
-          typeof args.work !== 'string'
-        )
-          throw new Error('Chapter requires the raw work path');
-        const value = await this.plugin.chapter({
-          ctx,
-          path: args.path,
-          work: args.work,
-        });
-        this.touch(args.work);
-        const fallback =
-          this.chapters.get(args.work)?.get(args.path) ??
-          this.works.get(args.work) ??
-          this.plugin.defaultContentType ??
-          ContentType.Novel;
-        const content = effectiveChapterContent(value, fallback, this.legacy);
-        return method === 'chapter' ? content : chapterContentDto(content);
-      }
-      case 'resolveUrl': {
-        const url = this.plugin.resolveUrl
-          ? await this.plugin.resolveUrl({
-              ctx,
-              path: args.path,
-              kind: args.isNovel ? 'work' : 'chapter',
-            })
-          : ctx.baseUrl + args.path;
-        if (typeof url !== 'string')
-          throw new Error('resolveUrl must return a string');
-        return { url };
-      }
-      default:
-        throw new Error(`Unsupported source method: ${method}`);
-    }
+  async details(ctx: Context, path: string): Promise<Details> {
+    const value = await this.plugin.details({ ctx, path });
+    validateDetails(value, typeof this.plugin.getChapterPage === 'function');
+    const result = canonical.details(value);
+    this.touch(path, result.contentType);
+    this.chapters.delete(path);
+    this.rememberChapters(path, result.chapters);
+    return result;
+  }
+  async page(ctx: Context, path: string, page: number): Promise<ChapterPage> {
+    if (!this.plugin.getChapterPage)
+      throw new Error('Plugin does not implement getChapterPage');
+    assertPageNumber(page);
+    const value = await this.plugin.getChapterPage({ ctx, path, page });
+    validateChapterPage(value);
+    const result = canonical.chapterPage(value);
+    this.rememberChapters(path, result.chapters);
+    return result;
+  }
+  async chapter(
+    ctx: Context,
+    path: string,
+    work: string,
+  ): Promise<ChapterResult> {
+    if (typeof work !== 'string')
+      throw new Error('Chapter requires the raw work path');
+    const value = await this.plugin.chapter({ ctx, path, work });
+    this.touch(work);
+    const fallback =
+      this.chapters.get(work)?.get(path) ??
+      this.works.get(work) ??
+      this.plugin.defaultContentType ??
+      ContentType.Novel;
+    return effectiveChapterContent(value, fallback);
+  }
+  async resolveUrl(ctx: Context, path: string, kind: 'work' | 'chapter') {
+    if (kind !== 'work' && kind !== 'chapter')
+      throw new Error('resolveUrl requires work or chapter kind');
+    const url = this.plugin.resolveUrl
+      ? await this.plugin.resolveUrl({ ctx, path, kind })
+      : ctx.baseUrl + path;
+    if (typeof url !== 'string')
+      throw new Error('resolveUrl must return a string');
+    return { url };
   }
 }

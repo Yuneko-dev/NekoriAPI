@@ -1,30 +1,31 @@
 import { adaptLegacy } from '../adapters/legacy-adapter';
-import { evaluateExpression, evaluateSource } from './evaluate';
+import {
+  normalizeCatalog,
+  normalizeCatalogMetadata,
+} from '../catalog/normalize';
+import { evaluateSource } from './evaluate';
+import { type LoadedSource, loadedSource } from './loaded-source';
 import { createMemoryStorage } from './memory-storage';
-import { V3_SETTINGS_KEY } from './operation-context';
+import { methods } from './methods';
 import { SourceRuntime } from './source-runtime';
-import type {
-  HostBindings,
-  LoadOptions,
-  RuntimeBindings,
-  RuntimeEntry,
-} from './types';
-
+import type { HostBindings, LoadOptions, RuntimeBindings } from './types';
 export { methods } from './methods';
-import { loadMetadata, methods } from './methods';
 
-/** Create one isolated evaluator/registry. Default storage persists only for this instance. */
+/** All authored formats become canonical operations before any public source is returned. */
 export function init(host: HostBindings = {}) {
   const bindings: RuntimeBindings = {
     ...host,
     storage: host.storage ?? createMemoryStorage(),
   };
-  const entries = new Map<string, RuntimeEntry>();
+  const entries = new Map<
+    string,
+    { runtime: SourceRuntime; source: LoadedSource; documentStorage: boolean }
+  >();
   const contexts = new Set<string>();
-  function entry(key: string): RuntimeEntry {
-    const loaded = entries.get(key);
-    if (!loaded) throw new Error(`Plugin "${key}" is not loaded`);
-    return loaded;
+  function entry(key: string) {
+    const value = entries.get(key);
+    if (!value) throw new Error(`Plugin "${key}" is not loaded`);
+    return value;
   }
   async function flush<T>(
     key: string,
@@ -36,17 +37,24 @@ export function init(host: HostBindings = {}) {
       await bindings.storage.flush(key);
     }
   }
+  async function remove(key: string) {
+    if (!contexts.has(key)) return;
+    await bindings.storage.flush(key);
+    await bindings.storage.remove(key);
+    entries.delete(key);
+    contexts.delete(key);
+  }
   async function load(
     id: string,
     code: string,
     key = id,
     validateId = true,
     options: LoadOptions = {},
-  ) {
+  ): Promise<LoadedSource> {
     if (contexts.has(key)) await remove(key);
     await bindings.storage.hydrate(id, key);
     contexts.add(key);
-    let flushSucceeded = false;
+    let flushed = false;
     try {
       try {
         const raw = evaluateSource(code, key, bindings);
@@ -58,26 +66,35 @@ export function init(host: HostBindings = {}) {
           throw new Error(
             `Unsupported plugin apiVersion: ${String(raw.apiVersion)}`,
           );
-        const legacy = raw.apiVersion !== 3;
-        const normalized = legacy ? adaptLegacy(raw, key, bindings) : undefined;
-        const adapter = new SourceRuntime(
-          normalized?.plugin ?? raw,
+        const legacy =
+          raw.apiVersion !== 3 ? adaptLegacy(raw, key, bindings) : undefined;
+        const runtime = new SourceRuntime(
+          legacy?.plugin ?? raw,
           key,
           bindings,
           options,
-          normalized?.compatibility,
+          legacy?.compatibility,
         );
-        const metadata = await adapter.call('metadata', {});
-        const facade = legacy ? raw : Object.assign(adapter.facade, metadata);
-        entries.set(key, { id, key, raw, facade, adapter, legacy });
-        return facade;
+        const metadata = await runtime.metadata();
+        const source = loadedSource(metadata, (method, args) =>
+          flush(key, () => {
+            if (entry(key).source !== source)
+              throw new Error('Loaded source has been replaced');
+            return runtime.call(method, args);
+          }),
+        );
+        entries.set(key, {
+          runtime,
+          source,
+          documentStorage: legacy?.compatibility.documentStorage === true,
+        });
+        return source;
       } finally {
         await bindings.storage.flush(key);
-        flushSucceeded = true;
+        flushed = true;
       }
     } catch (error) {
-      // Failed commits retain their context so unload/reload can retry finalization.
-      if (flushSucceeded) {
+      if (flushed) {
         entries.delete(key);
         await bindings.storage.remove(key);
         contexts.delete(key);
@@ -85,106 +102,55 @@ export function init(host: HostBindings = {}) {
       throw error;
     }
   }
-  function get(key: string) {
-    return entry(key).facade;
-  }
-  async function evaluate(key: string, expression: string) {
-    return flush(key, () => evaluateExpression(entry(key).facade, expression));
-  }
-  async function resolveUrl(
-    key: string,
-    path: string,
-    isNovel?: boolean,
-  ): Promise<string> {
-    return flush(key, async () => {
-      if (!entries.has(key)) return path;
-      const value = entry(key);
-      try {
-        return (
-          (await value.adapter.call('resolveUrl', { path, isNovel })) as {
-            url: string;
-          }
-        ).url;
-      } catch (error) {
-        if (value.legacy) return path;
-        throw error;
-      }
-    });
-  }
-  async function remove(key: string) {
-    if (!contexts.has(key)) return;
-    await bindings.storage.flush(key);
-    await bindings.storage.remove(key);
-    entries.delete(key);
-    contexts.delete(key);
-  }
   async function call(method: string, args: any): Promise<unknown> {
     if (!methods.includes(method))
       throw new Error(`Unsupported runtime method: ${method}`);
+    if (method === 'pluginCatalog.normalize') return normalizeCatalog(args);
+    if (method === 'pluginCatalog.normalizeMetadata')
+      return normalizeCatalogMetadata(args);
     if (!args || typeof args !== 'object' || typeof args.id !== 'string')
       throw new Error('Plugin call requires id');
-    const key = args.key ?? args.id,
-      operation = method.slice('plugin.'.length);
-    switch (operation) {
-      case 'load': {
+    const key = args.key ?? args.id;
+    if (method === 'plugin.load')
+      return (
         await load(args.id, args.code, key, args.validateId ?? true, {
-          language: args.lang ?? args.language,
+          language: args.language,
           languageDirectory: args.languageDirectory,
-        });
-        return flush(key, async () =>
-          loadMetadata((await entry(key).adapter.call('metadata', {})) as any),
-        );
-      }
-      case 'unload':
-        await remove(key);
-        return null;
-      case 'eval':
-        return evaluate(key, args.expression);
-      case 'resolveUrl':
-        return { url: await resolveUrl(key, args.path, args.isNovel) };
-      default:
-        return flush(key, async () => {
-          const value = entry(key),
-            storage = bindings.storage.module(key).storage;
-          if (operation === 'storageGet') {
-            if (!value.legacy) {
-              const settings = storage.get(V3_SETTINGS_KEY);
-              return settings &&
-                typeof settings === 'object' &&
-                !Array.isArray(settings) &&
-                Object.hasOwn(settings, args.storageKey)
-                ? (settings as Record<string, unknown>)[args.storageKey]
-                : undefined;
-            }
-            return bindings.storage.get
-              ? bindings.storage.get(key, args.storageKey)
-              : storage.get(args.storageKey);
-          }
-          if (operation === 'storageSet') {
-            if (!value.legacy) return value.adapter.call('settingSet', args);
-            if (bindings.storage.set)
-              await bindings.storage.set(key, args.storageKey, args.value);
-            else storage.set(args.storageKey, args.value);
-            return null;
-          }
-          if (operation === 'webStorageSet') {
-            if (!value.legacy)
-              throw new Error('V3 does not expose DOM WebStorage');
-            if (!bindings.storage.setWebStorage)
-              throw new Error(
-                'This host does not support DOM WebStorage snapshots',
-              );
-            await bindings.storage.setWebStorage(
-              key,
-              args.localStorage ?? {},
-              args.sessionStorage ?? {},
-            );
-            return null;
-          }
-          return value.adapter.call(operation, args);
-        });
+        })
+      ).metadata;
+    if (method === 'plugin.unload') {
+      await remove(key);
+      return null;
     }
+    if (method === 'host.capabilities')
+      return { documentStorage: entry(key).documentStorage };
+    return flush(key, async () => {
+      const value = entry(key);
+      if (method === 'host.documentStorageSet') {
+        if (!value.documentStorage)
+          throw new Error('Source does not use document storage');
+        if (!bindings.storage.setWebStorage)
+          throw new Error(
+            'This host does not support document storage snapshots',
+          );
+        await bindings.storage.setWebStorage(
+          key,
+          args.localStorage ?? {},
+          args.sessionStorage ?? {},
+        );
+        return null;
+      }
+      return method === 'plugin.metadata'
+        ? value.runtime.metadata()
+        : value.runtime.call(method.slice('plugin.'.length), args);
+    });
   }
-  return { methods, load, get, evaluate, resolveUrl, remove, call };
+  return Object.freeze({
+    methods,
+    load,
+    get: (key: string) => entry(key).source,
+    remove,
+    call,
+  });
 }
 export default init;

@@ -7,8 +7,11 @@ import type { LegacyPlugin } from '../runtime/types';
 import {
   type Chapter,
   ChapterLayout,
+  type ChapterPage,
   type ChapterResult,
   type Details,
+  validateChapterPage,
+  validateDetails,
   type Work,
 } from '../sdk';
 import { normalizeLegacyHtml } from './legacy-html';
@@ -37,7 +40,7 @@ export function legacyChapters(
   volume = false,
 ): Chapter[] {
   return chapters.map((chapter, index) => {
-    const { releasedAt, releaseText } = legacyReleaseTime(chapter.releaseTime);
+    const { releasedAt } = legacyReleaseTime(chapter.releaseTime);
     return {
       path: chapter.path,
       title: chapter.name ?? chapter.title ?? `Chapter ${index + 1}`,
@@ -60,19 +63,11 @@ export function legacyChapters(
                 : list(chapter.scanlator),
           }
         : {}),
-      ...(paged || releaseText !== undefined
-        ? {
-            compatibility: {
-              ...(paged ? { sourcePage: chapter.page } : {}),
-              ...(releaseText !== undefined ? { releaseText } : {}),
-            },
-          }
-        : {}),
       ...(!paged && volume ? { page: chapter.page } : {}),
     };
   });
 }
-export async function legacyDetails(
+async function legacyDetails(
   plugin: LegacyPlugin,
   path: string,
 ): Promise<Details> {
@@ -82,6 +77,12 @@ export async function legacyDetails(
     await plugin.parseNovel(path),
     paged,
   );
+  return normalizedDetails(value, paged);
+}
+function normalizedDetails(
+  value: ReturnType<typeof normalizePluginNovel>,
+  paged: boolean,
+): Details {
   const volume =
     !paged &&
     value.chapters.some(
@@ -127,13 +128,13 @@ export async function legacyDetails(
     chapters: legacyChapters(value.chapters, paged, volume),
   } as Details;
 }
-export async function legacyChapterPage(
+async function legacyChapterPage(
   plugin: LegacyPlugin,
   path: string,
   page: number,
-) {
+): Promise<ChapterPage> {
   const value = await plugin.parsePage(path, String(page));
-  return {
+  const result = {
     chapters: legacyChapters(
       normalizePluginChapters(plugin.id, value.chapters, 'parsePage', {
         pageOverride: String(page),
@@ -142,6 +143,8 @@ export async function legacyChapterPage(
       true,
     ),
   };
+  validateChapterPage(result);
+  return result;
 }
 export async function legacyChapter(
   plugin: LegacyPlugin,
@@ -160,8 +163,60 @@ export async function legacyChapter(
         : normalizeLegacyHtml(value.html),
     noCache: value.noCache === true,
     noPrefetch: value.noPrefetch === true,
-    ...(value.checkpointMessage !== undefined
-      ? { message: value.checkpointMessage }
+    ...(value.state === 'checkpoint'
+      ? {
+          message: value.checkpointMessage?.trim()
+            ? value.checkpointMessage
+            : 'Chapter requires interaction',
+        }
       : {}),
   } as ChapterResult;
+}
+
+/** Historical page assignments stay private; canonical details expose source page one only. */
+export class LegacyContent {
+  private readonly pages = new Map<string, Map<number, Chapter[]>>();
+  constructor(private readonly plugin: LegacyPlugin) {}
+  async details(path: string): Promise<Details> {
+    if (typeof this.plugin.parsePage !== 'function')
+      return legacyDetails(this.plugin, path);
+    const value = normalizePluginNovel(
+      this.plugin.id,
+      await this.plugin.parseNovel(path),
+      true,
+    );
+    const details = normalizedDetails(value, true);
+    validateDetails(details);
+    const groups = new Map<number, Chapter[]>();
+    for (const [index, chapter] of value.chapters.entries()) {
+      const page = Number(chapter.page);
+      if (!Number.isSafeInteger(page) || page < 1 || page > value.totalPages)
+        throw new Error('Legacy chapter page exceeds totalPages');
+      const items = groups.get(page) ?? [];
+      items.push(details.chapters[index]);
+      groups.set(page, items);
+    }
+    this.remember(path, groups);
+    if (!groups.has(1)) {
+      // A different initially supplied page cannot stand in for source page one.
+      // Preserve the other groups if this request fails, but never cache a failed empty page.
+      const first = await legacyChapterPage(this.plugin, path, 1);
+      groups.set(1, [...first.chapters]);
+    }
+    return { ...details, chapters: groups.get(1)! };
+  }
+  async page(path: string, page: number) {
+    const cached = this.pages.get(path)?.get(page);
+    if (cached) return { chapters: cached };
+    const result = await legacyChapterPage(this.plugin, path, page);
+    const groups = this.pages.get(path) ?? new Map<number, Chapter[]>();
+    groups.set(page, [...result.chapters]);
+    this.remember(path, groups);
+    return result;
+  }
+  private remember(path: string, groups: Map<number, Chapter[]>) {
+    this.pages.delete(path);
+    this.pages.set(path, groups);
+    if (this.pages.size > 8) this.pages.delete(this.pages.keys().next().value!);
+  }
 }

@@ -16,10 +16,9 @@ test('production CommonJS V3 load and numeric page N preserve opaque identities 
   assert.equal(page.hasNextPage, false);
   assert.equal(page.items[0].path, rawWork);
   assert.equal(JSON.parse(page.items[0].title).page, 8);
-  const legacyPage = await call(runtime, 'popularNovels', { page: 8 });
-  assert.equal(legacyPage.hasNextPage, false);
-  assert.equal(legacyPage.novels[0].path, rawWork);
-  const chapter = await call(runtime, 'parseChapter', { path: rawChapter, work: rawWork });
+  const loadedPage=await runtime.get('fixture').homepageAction({action:{type:'popular'},page:8});
+  assert.deepEqual(loadedPage,page);
+  const chapter = await call(runtime, 'chapter', { path: rawChapter, work: rawWork });
   assert.deepEqual(JSON.parse(chapter.html), { path: rawChapter, work: rawWork, baseUrl: 'https://example.org', settings: {} });
 });
 
@@ -32,14 +31,14 @@ test('a single V3 plugin returns flat, volume and paged novels independently', a
     async getChapterPage({path,page}) { return {chapters:[{path:path+'//'+page+'#raw',title:'Page '+page}]}; },
   ` });
   for (const layout of ['flat', 'volume', 'paged']) {
-    const novel = await call(runtime, 'parseNovel', { path: layout });
-    assert.equal(novel.__nekoriLayout, layout.toUpperCase());
+    const novel = await call(runtime, 'details', { path: layout });
+    assert.equal(novel.layout, layout);
     assert.equal(novel.chapters[0].path, '//chapter//1#raw');
-    assert.equal(novel.chapters[0].page, layout === 'volume' ? ' Volume 01 ' : layout === 'paged' ? '1' : 'Default');
+    assert.equal(novel.chapters[0].page, layout === 'volume' ? ' Volume 01 ' : undefined);
   }
-  const page = await call(runtime, 'parsePage', { path: 'paged', page: '8' });
+  const page = await call(runtime, 'getChapterPage', { path: 'paged', page: 8 });
   assert.equal(page.chapters[0].path, 'paged//8#raw');
-  assert.equal(page.chapters[0].page, '8');
+  assert.equal(page.chapters[0].page, undefined);
 });
 
 test('checkpoint policy and effective chapter type survive the native DTO boundary', async () => {
@@ -49,13 +48,13 @@ test('checkpoint policy and effective chapter type survive the native DTO bounda
       return {state:'ready',html:'<p>ready</p>'};
     },
   ` });
-  const ready = await call(runtime, 'parseChapter', { path: 'ready', work: rawWork });
-  assert.equal(ready.type, 'video');
-  const checkpoint = await call(runtime, 'parseChapter', { path: 'checkpoint', work: rawWork });
-  assert.equal(checkpoint.type, 'video');
+  const ready = await call(runtime, 'chapter', { path: 'ready', work: rawWork });
+  assert.equal(ready.contentType, 'video');
+  const checkpoint = await call(runtime, 'chapter', { path: 'checkpoint', work: rawWork });
+  assert.equal(checkpoint.contentType, 'video');
   assert.equal(checkpoint.noCache, true);
   assert.equal(checkpoint.noPrefetch, true);
-  assert.equal(checkpoint.checkpointMessage, 'Solve <captcha>');
+  assert.equal(checkpoint.message, 'Solve <captcha>');
   assert.equal(checkpoint.html, '<p>Solve &lt;captcha&gt;</p>');
   const canonical = await call(runtime, 'chapter', { path: 'checkpoint', work: rawWork });
   assert.equal(canonical.contentType, 'video');
@@ -83,9 +82,9 @@ test('async settings defaults, committed overrides, filters and URL resolver use
   const initial = JSON.parse(first.items[0].title);
   assert.deepEqual(initial.settings, { mirror: false, count: 0, term: '', session: false });
   await call(runtime, 'settingSet', { storageKey: 'mirror', value: true });
-  assert.equal(await runtime.resolveUrl('fixture', rawWork, true), 'https://mirror.example.org|' + rawWork + '|work');
-  const filters = await call(runtime, 'filterDefinitions');
-  assert.equal(filters[0].label, 'https://mirror.example.org');
+  assert.equal((await runtime.get('fixture').resolveUrl({path:rawWork,kind:'work'})).url, 'https://mirror.example.org|' + rawWork + '|work');
+  const filters = await call(runtime, 'filters');
+  assert.equal(filters.definitions[0].label, 'https://mirror.example.org');
   const suggestions = await call(runtime, 'filterSuggestions', { filterKey: 'title', query: 'ab' });
   assert.deepEqual(suggestions.suggestions, [{ label: 'titleab', value: 'ab' }]);
   await assert.rejects(call(runtime, 'settingSet', { storageKey: 'count', value: 10 }), /value|range|maximum|max/i);
@@ -95,7 +94,7 @@ test('async settings defaults, committed overrides, filters and URL resolver use
 test('unsupported origin and document-start requests fail explicitly', async () => {
   for (const field of ["origin:'https://example.org'", "injectDocumentStartJavaScript:'window.init()'"]) {
     const runtime = await load({ methods: `async chapter(){return {state:'ready',html:'<p>body</p>',${field}};},` });
-    await assert.rejects(call(runtime, 'parseChapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
+    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
     await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
   }
 });
@@ -118,8 +117,8 @@ test('replacing a loaded V3 key keeps the new implementation and inspection remo
   const updated = v3Source({ manifest: { name: 'Updated', version: '3.0.1' }, methods: `async renderHomepage(){return [{type:'latest'}];},` });
   await runtime.load('fixture', updated);
   await runtime.load('fixture', v3Source({ manifest: { name: 'Candidate' } }), 'inspect:fixture');
-  assert.equal(runtime.get('fixture').name, 'Updated');
-  assert.equal(runtime.get('inspect:fixture').name, 'Candidate');
+  assert.equal(runtime.get('fixture').metadata.name, 'Updated');
+  assert.equal(runtime.get('inspect:fixture').metadata.name, 'Candidate');
   await runtime.remove('inspect:fixture');
   assert.deepEqual(await call(runtime, 'homepage'), [{ type: 'latest' }]);
   assert.throws(() => runtime.get('inspect:fixture'), /not loaded/);
@@ -133,10 +132,10 @@ test('invalid call arguments and missing raw chapter work identity fail before s
   await assert.rejects(runtime.call('plugin.missing', { id: 'fixture' }), /Unsupported/);
   await assert.rejects(runtime.call('plugin.homepage', { id: 'missing' }), /not loaded/);
   for (const work of [undefined, null, 3]) {
-    await assert.rejects(call(runtime, 'parseChapter', { path: rawChapter, work }), /work path/i);
+    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work }), /work path/i);
   }
-  const empty = await call(runtime, 'parseNovel', { path: '' });
+  const empty = await call(runtime, 'details', { path: '' });
   assert.equal(empty.path, '');
-  const chapter = await call(runtime, 'parseChapter', { path: rawChapter, work: '' });
+  const chapter = await call(runtime, 'chapter', { path: rawChapter, work: '' });
   assert.equal(JSON.parse(chapter.html).work, '');
 });

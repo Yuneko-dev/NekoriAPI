@@ -27,12 +27,4 @@ export interface LoadOptions {
   language?: string;
   languageDirectory?: string;
 }
-export interface RuntimeEntry {
-  id: string;
-  key: string;
-  raw: LegacyPlugin;
-  facade: LegacyPlugin;
-  adapter: import('./source-runtime').SourceRuntime;
-  legacy: boolean;
-}
 export type RuntimeBindings = HostBindings & { storage: StorageBindings };

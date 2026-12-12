@@ -1,14 +1,24 @@
 # @nekori/api
 
-Versioned plugin SDK, validators, evaluator and LNReader/Nekori v1/v2/v3 adapters used by
-Nekori's headless RN/Hermes host. This package lives in the independent nekori-others workspace, alongside its own
-lockfile, development tooling and RN dependency patches. It has not been
-published to a registry by this change.
+Canonical V3 source runtime and author SDK. LNReader and Nekori v1/v2 bundles are converted
+privately during load; every host-facing source and response uses the V3 contract.
+The package has its own lockfile, development tools and matching RN dependency patches.
 
-The root entry and author SDK are platform-neutral. The optional `@nekori/api/react-native`
-entry supplies the shared RN module surface and imports native Buffer/crypto dependencies;
-import it only in a compatible RN host. A Node host using the root entry does not gain those
-native modules, Android cookies or Android persistence automatically.
+This page documents the contract, not an acceptance report. Consumers must verify their exact
+Git artifact and host integration separately; it provides no sandbox, native or device guarantee.
+
+## Public imports
+
+| Import | Surface |
+|---|---|
+| `@nekori/api` | Portable `init`, canonical handle/metadata types and catalog/cache normalizers |
+| `@nekori/api/plugin` | Portable author SDK, schemas, validators and operation scopes |
+| `@nekori/api/react-native` | RN module/storage factories and runtime identity |
+| `@nekori/api/react-native/storage` | RN storage factory and binding types |
+
+These are the complete public package entries. Legacy/runtime/helper deep-import subpaths and
+native-DTO aliases are not supported. Plugin `require('@libs/*')` compatibility modules are supplied
+by the injected module map; they are not public package subpaths or host RPCs.
 
 ## Initialize a host
 
@@ -16,212 +26,174 @@ native modules, Android cookies or Android persistence automatically.
 import init from '@nekori/api';
 
 const runtime = init();
-await runtime.load('example', commonJsBundle, 'example', true, {
+const source = await runtime.load('example', commonJsBundle, 'example', true, {
   language: 'English',
 });
-const result = await runtime.call('plugin.details', {
-  id: 'example',
-  path: '/work/opaque-path',
-});
+const details = await source.details({ path: '/work/opaque-path' });
+const chapter = await source.chapter({ path: '/chapter/opaque', work: details.path });
 await runtime.remove('example');
 ```
 
-`commonJsBundle` is the compiled plugin code, with `module.exports.default`; `load` does not
-read a file, compile TypeScript or fetch a catalog. Its arguments are
-`load(id, code, runtimeKey = id, validateId = true, options = {})`. The direct return preserves the historical receiver graph for legacy compatibility; normal
-operations use the canonical source runtime. `options.language` accepts an exact catalog language label;
-`languageDirectory` supports V3's directory-based automatic language resolution when the
-manifest omits `lang` or uses `null`. An explicit valid manifest language takes precedence.
+`load(id, code, runtimeKey = id, validateId = true, options = {})` evaluates a compiled CommonJS
+bundle (`module.exports.default`). It does not read files, compile TypeScript or fetch a catalog.
+`options.language` supplies an exact catalog language label; `languageDirectory` supports authored
+V3 automatic language resolution. An explicit authored language takes precedence.
 
-`init()` creates an independent plugin registry and in-memory storage. It uses the host's
-global standard `fetch` when an operation needs it. Storage survives unload/reload within
-that runtime instance, and is lost when the instance/process is discarded. The default also retains
-legacy local/session WebStorage snapshots in memory; V3 does not expose that snapshot API. Inspection keys
-beginning `inspect:` do not commit their storage changes. This default supplies no legacy
-third-party library map; inject the libraries required by the plugins you load.
+`load` and `get(runtimeKey)` return the same frozen `LoadedSource` handle:
 
-Pass `HostBindings` to configure a real host:
+- `metadata`: deeply frozen initial `RuntimeMetadata` snapshot.
+- `homepage()`, `homepageAction({action,page,filters?})`, `search({query,page,filters?})`.
+- `details({path})`, `getChapterPage({path,page})`, `chapter({path,work})`.
+- `filters()`, `settings()`, `settingSet({storageKey,value})`,
+  `filterSuggestions({filterKey,query,values?})`.
+- `resolveUrl({path,kind:'work'|'chapter'})` returning `{url}`.
 
-| Binding | Purpose |
-|---|---|
-| `fetch` | Standard fetch delegate; RN production passes RN fetch |
-| `storage` | Hydrate, synchronous storage module, flush and remove lifecycle |
-| `modules` | Named module objects exposed to evaluated plugin `require` |
-| `getUserAgent` | App UA for image-request defaults |
-| `core` | Version/RN/Hermes/SDK identity reported in local context |
-| `warn` | Unknown-module diagnostics |
+Handles keep runtime keys private. A handle becomes unusable after removal or replacement.
+`metadata` records the initial snapshot; `runtime.call('plugin.metadata',{id,key?})` resolves current
+settings and base URL again. There is no public raw plugin, evaluator, legacy DTO alias or direct
+plugin-storage RPC. Bound operations use the same validation/projection and storage finalization
+as typed calls; unsupported optional operations reject rather than exposing a legacy method.
 
-`StorageBindings` requires `hydrate(id, key)`, `module(key)`, `flush(key)` and `remove(key)`.
-`module` supplies synchronous `storage`; optional `get`, `set` and `setWebStorage` support
-legacy native settings and document storage operations. A successful synchronous `set` stages
-work; it does not prove durable storage. Calls flush in finalization, including failures.
+`RuntimeMetadata` contains only `apiVersion:3`, `id`, `name`, `version`, optional `lang`, `baseUrl`,
+`defaultContentType`, `contentWarning`, `imageRequestInit` and optional source `assets`.
+`assets`, when present, is `{icon,customJS?,customCSS?}` with source output paths, not download URLs.
+`imageRequestInit` contains optional string `method`/`body` and string-valued `headers`. The snapshot
+is detached and deeply frozen, including asset and request/header objects; it never retains a raw
+Headers object, non-string header graph or receiver reference.
+Author-local `Headers` and fetch-binding `FormData` support is separate; it does not make either
+object part of canonical metadata or widen its readonly host type.
 
-The Android host uses the shared RN factories:
+Runtime metadata is not an authored `Manifest`: historical version/language labels and non-HTTP
+legacy base URLs remain source data. Normalization does not fabricate missing permissions/assets
+or make legacy data pass strict author validation. `site`, `contentType`, `minApiVersion`,
+`isNekoriPlugin`, `origin`, `sourceApiVersion` and `webStorageUtilized` are not metadata fields.
+Every outgoing object is constructed from canonical fields, recursively including work/page/details,
+chapter content, homepage, schemas and options. Validation alone, or spreading raw objects and
+deleting known legacy keys, is insufficient. Raw paths stay byte-for-byte source identities.
+
+## Host bindings and RPC
+
+`init()` creates independent in-memory storage and a source registry. It uses standard host/global
+`fetch`. Storage survives removal/reload in that instance. `inspect:` keys discard persistence commits.
+Pass `HostBindings` for real `storage`, `modules`, `fetch`, `getUserAgent`, `core` identity and `warn`.
+`StorageBindings` supplies `hydrate`, synchronous `module().storage`, `flush`, and `remove`;
+optional `set` and `setWebStorage` implement host persistence/document snapshots.
+Every operation finalizes plugin storage, including failures. A staged write does not prove durability.
+
+`runtime.methods` is the typed RPC allowlist. Source calls require `{id,key?}` plus their canonical
+arguments. `plugin.load` returns metadata, and `plugin.unload` finalizes/removes a source. The other
+`plugin.*` methods are `metadata`, `homepage`, `homepageAction`, `search`, `details`, `getChapterPage`,
+`chapter`, `filters`, `settings`, `settingSet`, `filterSuggestions` and `resolveUrl`.
+`filters`/`settings` return `{definitions,values}`; there are no duplicate definitions-only methods.
+Pages are independent positive 1-based numbers with explicit boolean `hasNextPage`.
+The old `eval`, `popularNovels`, `searchNovels`, `parseNovel`, `parsePage`, `parseChapter`,
+`storageGet`, `storageSet` and `webStorageSet` RPCs reject. There is no public `.evaluate` escape hatch.
+
+Canonical work rows use `title`; details use arrays and an explicit `layout`. Chapters use `title`,
+`number`, optional ISO `releasedAt` and `scanlators`; chapter pages return `{chapters}`. Chapter
+content uses `state`, `contentType`, `html`, `message` and cache/prefetch policy. No result contains
+`compatibility`, `sourcePage`, `releaseText` or source-format flags. Filter input values are plain
+canonical values; reconstruction of legacy `{type,value}` wrappers is private to the adapter.
+
+Generic host operations keep document capabilities outside source identity:
+`host.capabilities({id,key?})` returns `{documentStorage:boolean}`;
+`host.documentStorageSet({id,key?,localStorage,sessionStorage})` stages document snapshots and returns
+`null`.
+The host uses this capability without detecting a source's authored format.
+
+## Catalog and installed metadata
+
+`pluginCatalog.normalize({entries,allowEmpty?})` returns `{schemaVersion:1,items}`. Each item contains
+only `apiVersion:3`, `id`, `name`, `version`, `lang`, `baseUrl`, `defaultContentType`, `contentWarning`,
+download `url` and `assets:{iconUrl,customJSUrl?,customCSSUrl?}`. It accepts legacy listings or a
+canonical schema-versioned envelope. Authored V3 catalog input stays strict; legacy conversion is
+package-owned. Catalog base/download/asset URLs receive their own HTTP(S) safety validation,
+separate from normalized runtime base URLs. Listing data is not executable compatibility proof.
+
+`pluginCatalog.normalizeMetadata({metadata})` normalizes old installed sidecars or validates a
+canonical cache, returning exactly:
 
 ```ts
-import init from '@nekori/api';
-import {
-  createReactNativeModules,
-  createStorageBindings,
-  runtimeIdentity,
-} from '@nekori/api/react-native';
-
-const runtime = init({
-  core: runtimeIdentity,
-  fetch: (...args) => fetch(...args),
-  getUserAgent,
-  modules: createReactNativeModules({ getUserAgent, cookies, fetch }),
-  storage: createStorageBindings(storageHost),
-});
+type InstalledMetadataCache = {
+  schemaVersion: 1;
+  metadata: RuntimeMetadata;
+  catalog?: {
+    url?: string;
+    assets?: { iconUrl?: string; customJSUrl?: string; customCSSUrl?: string };
+  };
+  host: { customJSFile?: string; customCSSFile?: string; repositoryUrl?: string };
+};
 ```
 
-Here `getUserAgent` and `cookies` are native host bindings. `storageHost` implements
-`loadPluginStorage(pluginId): Promise<string>` and
-`applyPluginStorageMutation(pluginId, mutationsJson): Promise<unknown>`. The existing Android
-NativeHostApi supplies them. The factories do not start React Native or install a native host.
+Source output paths in `metadata`, catalog download URLs and host installed filenames are distinct;
+flattened legacy aliases are
+never returned. Both normalizers accept parsed untrusted data without executing plugin code or
+requiring a loaded source id. Root exports provide `normalizeCatalog`, `normalizeCatalogMetadata`
+and their canonical types.
 
-`runtimeIdentity` describes the expected build: package version, pinned RN/Hermes versions and a
-fingerprint generated from package TypeScript source, dependency declarations and
-`react-native-platform.json`, including its five declared patch hashes. `pnpm run build` runs
-`generate-identity.mjs` first. This is not native attestation: the consuming host must still ensure
-its installed native binaries, dependency resolutions and patches match those declarations.
+Validate the entire canonical request/assets/catalog/host envelope before offline reuse; schemaVersion
+alone is not validity. Catalog URLs must be credential-free HTTP(S), while runtime baseUrl may retain
+non-HTTP legacy text; native file references remain safe installed filenames, not source output paths.
+Android can reuse a valid canonical cache while JavaScript is unavailable. An old raw cache still
+requires package normalization: when the runtime is down, preserve its bytes, finish scanning and
+record unresolved sources as unavailable, keeping registration readiness false for existing retry
+barriers. Never invent filename identity. A scan using only canonical caches may be ready while
+Hermes is down; readiness is not a runtime-health guarantee. Recovery uses existing manager refresh.
+
+The optional `@nekori/api/react-native` export provides `createReactNativeModules`,
+`createStorageBindings` and `runtimeIdentity`. Import it only in a compatible RN host; the root and
+`@nekori/api/plugin` author SDK remain platform-neutral. Legacy `require('@libs/*')` compatibility
+libraries are private package implementation details. RN factories need native cookie, user-agent,
+fetch and storage bindings; they do not start RN or install Android/native dependencies.
 
 ## Author a V3 plugin
 
-```ts
-import {
-  definePlugin, PluginLanguage, HomepageType, NekoriEvents, ChapterLayout,
-  ChapterState,
-} from '@nekori/api/plugin';
+Use `definePlugin` from `@nekori/api/plugin`, with a strict `apiVersion:3` manifest, source assets,
+host permissions, `renderHomepage`, `details`, `chapter` and a registered `HomepageAction` handler.
+Author SDK methods `getFilters`/`getSettings` remain schema definitions, independent of host RPC names.
+Build as CommonJS, keeping `@nekori/api/plugin` external so the evaluator supplies its own SDK instance.
+`hostPermissions` describes requested access; enforcement remains a host TODO.
 
-export default definePlugin({
-  apiVersion: 3,
-  id: 'example', name: 'Example', version: '1.0.0',
-  lang: PluginLanguage.English,
-  baseUrl: 'https://example.org',
-  assets: { icon: 'icon.png' },
-  hostPermissions: ['https://example.org/*'],
-  renderHomepage: () => [{ type: HomepageType.Popular }],
-  details: ({ path }) => ({
-    path, title: 'Example', layout: ChapterLayout.Flat, chapters: [],
-  }),
-  chapter: () => ({ state: ChapterState.Ready, html: '<p>Example</p>' }),
-}, events => {
-  events.handle(NekoriEvents.HomepageAction, () => ({
-    items: [], hasNextPage: false,
-  }));
-});
-```
+Authored V3 validators remain strict. The legacy adapter privately retains historical receivers,
+getters, optional-module warning/undefined behavior, storage keys and omitted default-filter identity.
+Methods/getters use the original receiver, including private fields; no surrogate receiver is public.
+Legacy short browse/search pages probe the next page to produce canonical boolean pagination.
+Full pages (20+) return true, empty pages false; probe failure is conservative and cancellation
+propagates. Exact handler/payload/page probe cache entries expire after sixty seconds, bounded to five.
+Authored `hasNextPage:false` never probes.
 
-Build backend code as CommonJS and keep `@nekori/api/plugin` external. The evaluator supplies
-that SDK module from the same instance as its dispatcher, so registered handlers remain
-available. The root import initializes hosts; the `/plugin` import is for plugin authors.
-Source assets describe output filenames/relative paths; this package does not build or install
-those files. `hostPermissions` declares requested access; it does not grant or enforce access.
+Initial legacy paged chapter groups stay in an internal cache. Canonical details expose page one;
+`getChapterPage` retrieves other supplied groups or requests the source page. Numeric page hints are
+never public volume labels. If initial groups omit page one, details fetches source page one rather
+than relabeling a later group; failed requests never become cached empty successes. Dates use only
+existing Day.js validity/conversion matching LNReader; valid dates become strict ISO UTC, invalid or
+relative prose has no `releasedAt`. Any retained source text stays private. No date dependency or
+relative-date inference is added. Zone-less dates retain Day.js local-time semantics; UTC output
+does not imply the source supplied a timezone.
+Legacy checkpoints with missing/blank messages receive `Chapter requires interaction`; HTML is preserved and
+both cache/prefetch restrictions apply. LNReader entity normalization runs in the private adapter.
+Every normalized content result then passes the same strict V3 validation and capability checks.
 
-## Calls and results
+V3 settings use a private override collection, while legacy adaptation writes original raw keys.
+Reading defaults does not persist them. Session/until-update lifetimes are not implemented; writes
+reject. Schemas preserve supported and richer definitions so the host owns widget mapping.
 
-`runtime.methods` is the allowlist used by Android's typed RPC registration.
-`runtime.call(method, args)` requires `args.id`; optional `args.key` chooses a loaded runtime
-key. Capabilities and AbortSignals remain local, and are not serialized in these arguments.
+## Build and extraction
 
-| Methods, all prefixed `plugin.` | Purpose |
-|---|---|
-| `load`, `unload`, `eval` | Load/finalize, unload/finalize, compatibility expression evaluator |
-| `metadata`, `resolveUrl` | Effective metadata; awaited URL resolution `{ url }` |
-| `storageGet`, `storageSet`, `webStorageSet` | Legacy settings/storage transport; V3 settings overrides use a separate collection; V3 rejects DOM WebStorage snapshots |
-| `popularNovels`, `searchNovels` | Deprecated DTO aliases of canonical browse operations |
-| `filters`, `settings` | Canonical `{ definitions, values }` schema/effective-value envelopes |
-| `filterSuggestions` | Canonical option suggestions |
-| `parseNovel`, `parsePage`, `parseChapter` | Deprecated DTO aliases of canonical content operations |
-| `homepage`, `homepageAction`, `search` | Descriptors and canonical `Page<Work>` results for every supported source |
-| `details`, `getChapterPage`, `chapter` | Canonical results, retaining chapter capability checks |
-| `settingsDefinitions`, `filterDefinitions`, `settingSet` | Definitions-only arrays and validated setting writes |
+Use Node 24 and pnpm 10.33.0. From the workspace root run `pnpm install --frozen-lockfile`,
+`pnpm build`, `pnpm test`, and `pnpm check`. The package emits ESM/declarations to `dist`; tests use
+Node registerHooks and TypeScript transpilation. `pnpm pack` builds an artifact without publishing.
+The package owns pure helper regressions, including the chapter-content, filter-value, HTML/Markdown
+and plugin-error suites moved out of Android. The Android host's `test` script covers its remaining
+native-binding tests; the old host `test:chapter`/`test:plugin-error` scripts are removed.
 
-Every supported source is adapted into one canonical operation surface at load time. Authored V3
-manifests retain strict validation. LNReader and Nekori v1/v2 sources become internal operations with
-provenance; the runtime does not invent V3 assets, permissions, language labels or versions for them.
-`apiVersion: 3` in RPC metadata identifies the runtime contract; `sourceApiVersion` retains the
-authored V3 version or historical `minApiVersion`, and `origin` is `v3`, `nekori` or `lnreader`.
-Original id/name/version/lang values remain unchanged. `baseUrl` is the canonical effective URL;
-`site`, WebStorage and image-request fields remain host boundary metadata.
+Consumers pin an immutable full Git SHA with `&path:/packages/api` and permit only `@nekori/api`
+preparation through `onlyBuiltDependencies`; see [workspace setup](../../README.md#consuming-from-git).
+RN extraction also needs the matching native dependencies, versions and patches declared in
+`react-native-platform.json`, the workspace lockfile and [patches](../../patches).
+The generated source fingerprint is identity metadata, not native attestation.
+Preserve [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-Deprecated DTO methods convert canonical results only. `get` and `evaluate`/`eval` preserve access to
-the raw legacy receiver graph as compatibility escape hatches, outside normal operation dispatch.
-
-For example, `plugin.chapter` requires `{ id, path, work }` with the exact raw chapter and parent
-work paths. `plugin.homepageAction` takes `{ id, action, page, filters? }`;
-`plugin.search` takes `{ id, query, page, filters? }`; `plugin.getChapterPage` takes
-`{ id, path, page }`. Pages are independent positive 1-based numbers. `plugin.settingSet`
-takes `{ id, storageKey, value }`. `plugin.resolveUrl` takes `{ id, path, isNovel? }`.
-
-V3 settings overrides are stored as one JSON collection under `__nekori_api_v3_settings`.
-They are separate from arbitrary plugin storage keys. Definitions resolve before defaults,
-base URL and immutable operation settings. Reading defaults does not write them. Persistent
-writes are validated; session/until-update writes are unsupported.
-V3 load also resolves the initial settings/base URL, so an invalid settings schema fails during
-load rather than waiting for the first chapter operation.
-Schema envelopes preserve every definition and effective value; native clients own widget mapping
-and unsupported-control presentation. Definitions-only methods continue returning arrays.
-
-Legacy settings read/write the original raw storage keys, separate from the authored V3 collection.
-Omitted browse filters retain the exact original descriptor object. Legacy short browse/search pages
-probe the next page to produce a boolean `hasNextPage`; full pages (20+) return true, empty pages
-return false, probe failures remain conservative and cancellation propagates. Probe results are cached
-for sixty seconds using the exact handler/payload/page identity, bounded to five entries. Authored V3
-`hasNextPage: false` never probes.
-
-Legacy chapter dates follow LNReader: the existing Day.js parser converts valid values to strict
-ISO UTC `releasedAt`. Date-only and timezone-less inputs retain Day.js local-time interpretation;
-explicit offsets identify the same instant in UTC. Unknown labels (including relative text such as
-`3 days ago`) are preserved as `chapter.compatibility.releaseText`, with no `releasedAt` inferred.
-Empty/missing values stay absent. This adds no natural-language parser or new date dependency.
-Numeric source-page hints live in
-`chapter.compatibility.sourcePage`, separate from the canonical volume label `chapter.page`.
-Legacy checkpoints may omit `message`; authored V3 checkpoints still require it. Canonical chapter
-results include the effective `contentType`, HTML and cache/prefetch policy.
-
-Legacy plugins retain method receivers/getters, optional-module
-warning/undefined behavior, sync JSON storage/raw Dates/absolute expiry, cookies supplied by
-host bindings and legacy HTML adaptation. Source IDs and package identity remain native-host
-responsibilities; raw paths must remain unchanged at every boundary.
-
-## Build, test and extract
-
-From this package directory, with dependencies installed:
-
-```sh
-pnpm run type-check
-pnpm run build
-pnpm test
-pnpm pack
-```
-
-From the nekori-others root, `pnpm build`, `pnpm test` and `pnpm check` use this workspace's
-own installed tooling. Consumers install this package from NekoriAPI Git using an immutable full SHA and
-`&path:/packages/api`; see the [workspace setup](../../README.md#consuming-from-git).
-The `prepare` lifecycle builds `dist` before Git packing; pnpm 10 consumers must allow
-`@nekori/api` in `onlyBuiltDependencies`. No sibling checkout is needed.
-The build emits ESM JavaScript/declarations in `dist`; its script fixes relative ESM extensions.
-Build helpers `generate-identity.mjs` and `fix-esm-imports.mjs` live at the package root.
-Tests use Node's `registerHooks` loader API and TypeScript transpilation, so use a Node version
-that provides that API. `pnpm pack` prepares an artifact; it does not publish the package.
-For core/SDK extraction, preserve the whole package directory and install its declared dependencies.
-The RN-only subpath additionally requires matching native dependencies and RN 0.87 host integration,
-including the dependency patches and pinned resolutions declared by this workspace's
-[`pnpm-workspace.yaml`](../../pnpm-workspace.yaml), [lockfile](../../pnpm-lock.yaml) and
-[`patches`](../../patches) directory. A plain install of the extracted package does not carry those
-parent workspace patches automatically; port that configuration into the consuming RN workspace.
-Preserve [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) when extracting or
-redistributing the package; incorporated code retains its upstream licensing.
-
-## Current limits
-
-The implemented subset and native TODO table are maintained in
-[implementation.md](../../../nekori/docs/plugin-v3/implementation.md). In particular, custom homepage
-native UI, richer input widgets/lifetimes, post-commit broadcasts, permissions enforcement,
-explicit chapter origin/document-start, native cancel/generation/drain, HBC and Windows/Electron
-hosting remain incomplete. Local SDK scopes implement cooperative cancellation and bound I/O;
-`runtime.call` has no invoke/cancel control plane. Node tests do not prove RN/OkHttp cancellation,
-Android storage durability, WebView/media or desktop parity. Validation results belong to dated
-receipts; this README does not claim a completed device acceptance run.
+Native custom homepage/richer widgets, setting lifetimes, permissions enforcement, broadcasts,
+explicit chapter origin/document-start, native cancellation/generations/drain, HBC and Windows/Electron hosting
+remain incomplete. Local operation scopes do not establish native cancellation or device acceptance.

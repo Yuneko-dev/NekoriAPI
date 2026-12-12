@@ -1,4 +1,5 @@
 import {
+  cloneJsonValue,
   type Context,
   createOperationScope,
   type OperationSource,
@@ -51,7 +52,9 @@ export async function runOperation<T>(
         fetch: fetcher,
         storage,
       });
-      const schema = (await plugin.getSettings?.(definition)) ?? [];
+      const schema = cloneJsonValue(
+        (await plugin.getSettings?.(definition)) ?? [],
+      );
       validateSettings(schema);
       if (legacy)
         for (const leaf of flattenSettings(schema)) {
@@ -92,11 +95,12 @@ export async function runOperation<T>(
   }
 }
 export function flattenSettings(nodes: readonly any[]): any[] {
-  return nodes.flatMap(node =>
-    node.type === 'group'
-      ? flattenSettings(node.children)
-      : node.type === 'separator'
-      ? []
-      : [node],
-  );
+  const result: any[] = [];
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    if (node.type === 'group')
+      for (const child of flattenSettings(node.children)) result.push(child);
+    else if (node.type !== 'separator') result.push(node);
+  }
+  return result;
 }

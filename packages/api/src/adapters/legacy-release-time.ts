@@ -2,11 +2,8 @@ import dayjs from 'dayjs';
 
 import { isReleasedAt } from '../schema/dates';
 
-/** Match LNReader's Day.js validity check; unparseable labels remain display metadata. */
-export function legacyReleaseTime(value: unknown): {
-  releasedAt?: string;
-  releaseText?: string;
-} {
+/** Match LNReader's Day.js validity check; unparseable labels cannot produce canonical instants. */
+export function legacyReleaseTime(value: unknown): { releasedAt?: string } {
   if (typeof value !== 'string' || !value.trim()) return {};
   try {
     const parsed = dayjs(value);
@@ -17,5 +14,5 @@ export function legacyReleaseTime(value: unknown): {
   } catch {
     // Unknown source text is not a chapter-operation failure or an inferred current date.
   }
-  return { releaseText: value };
+  return {};
 }

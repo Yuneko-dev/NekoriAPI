@@ -1,3 +1,4 @@
+import { createMemoryStorage } from '../src/runtime/memory-storage.ts';
 import dayjs from 'dayjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -5,140 +6,296 @@ import init from '../src/index.ts';
 import { legacySource } from './plugin-fixtures.mjs';
 import { LegacyPagination } from '../src/adapters/legacy-pagination.ts';
 
-const call = (runtime, method, args={}) => runtime.call(`plugin.${method}`,{id:'legacy',...args});
-for(const version of [undefined,1,2]) {
-  test(`legacy ${version ?? 'LNReader'} executes canonical operations and preserves provenance`,async()=>{
-    const runtime=init({warn(){}});
-    await runtime.load('legacy',legacySource(version));
-    const metadata=await call(runtime,'metadata');
-    assert.equal(metadata.apiVersion,3);
-    assert.equal(metadata.sourceApiVersion,version);
-    assert.equal(metadata.origin,version?'nekori':'lnreader');
-    assert.equal(metadata.version,'1');
-    assert.equal(metadata.lang,undefined);
-    assert.equal(metadata.assets,undefined);
-    assert.equal(metadata.hostPermissions,undefined);
-    const home=await call(runtime,'homepageAction',{action:{type:'latest'},page:7});
-    assert.deepEqual(home,{items:[{path:'//raw/#legacy',title:'Legacy legacy'}],hasNextPage:true});
-    const search=await call(runtime,'search',{query:'opaque',page:12});
-    assert.equal(search.items[0].path,'//raw/#legacy');
-    const details=await call(runtime,'details',{path:'//work//#identity'});
-    assert.equal(details.path,'//work//#identity');
-    assert.equal(details.title,'Legacy legacy');
-    assert.equal(details.layout,'flat');
-    assert.equal(details.totalPages,undefined);
-    assert.equal(details.chapters[0].title,'First');
-    const chapter=await call(runtime,'chapter',{path:'//c/#raw',work:details.path});
-    assert.deepEqual(chapter,{state:'ready',contentType:'novel',html:'<p>legacy</p>',noCache:false,noPrefetch:false});
-    await assert.rejects(call(runtime,'chapter',{path:'//c/#raw'}),/raw work path/);
-    const filters=await call(runtime,'filters');
-    assert.deepEqual(filters.values,{title:'default'});
-    assert.equal(filters.definitions[0].type,'text');
-    assert.deepEqual(await call(runtime,'filterSuggestions',{filterKey:'optional',query:''}),{suggestions:[]});
+const call = (runtime, method, args = {}) =>
+  runtime.call(`plugin.${method}`, { id: 'legacy', ...args });
+for (const version of [undefined, 1, 2]) {
+  test(`legacy ${
+    version ?? 'LNReader'
+  } executes canonical operations and preserves provenance`, async () => {
+    const runtime = init({ warn() {} });
+    await runtime.load('legacy', legacySource(version));
+    const metadata = await call(runtime, 'metadata');
+    assert.equal(metadata.apiVersion, 3);
+    assert.equal(metadata.sourceApiVersion, undefined);
+    assert.equal(metadata.origin, undefined);
+    assert.equal(metadata.version, '1');
+    assert.equal(metadata.lang, undefined);
+    assert.equal(metadata.assets, undefined);
+    assert.equal(metadata.hostPermissions, undefined);
+    const home = await call(runtime, 'homepageAction', {
+      action: { type: 'latest' },
+      page: 7,
+    });
+    assert.deepEqual(home, {
+      items: [{ path: '//raw/#legacy', title: 'Legacy legacy' }],
+      hasNextPage: true,
+    });
+    const search = await call(runtime, 'search', { query: 'opaque', page: 12 });
+    assert.equal(search.items[0].path, '//raw/#legacy');
+    const details = await call(runtime, 'details', {
+      path: '//work//#identity',
+    });
+    assert.equal(details.path, '//work//#identity');
+    assert.equal(details.title, 'Legacy legacy');
+    assert.equal(details.layout, 'flat');
+    assert.equal(details.totalPages, undefined);
+    assert.equal(details.chapters[0].title, 'First');
+    const chapter = await call(runtime, 'chapter', {
+      path: '//c/#raw',
+      work: details.path,
+    });
+    assert.deepEqual(chapter, {
+      state: 'ready',
+      contentType: 'novel',
+      html: '<p>legacy</p>',
+      noCache: false,
+      noPrefetch: false,
+    });
+    await assert.rejects(
+      call(runtime, 'chapter', { path: '//c/#raw' }),
+      /raw work path/,
+    );
+    const filters = await call(runtime, 'filters');
+    assert.deepEqual(filters.values, { title: 'default' });
+    assert.equal(filters.definitions[0].type, 'text');
+    assert.deepEqual(
+      await call(runtime, 'filterSuggestions', {
+        filterKey: 'optional',
+        query: '',
+      }),
+      { suggestions: [] },
+    );
   });
 }
 
-test('legacy omitted filters retain descriptor identity/getters while submitted values retain false and empty',async()=>{
-  const runtime=init();
-  await runtime.load('legacy',`const original={title:{type:'Text',label:'Title',value:'default'},enabled:{type:'Switch',label:'Enabled',value:true}};
+test('legacy omitted filters retain descriptor identity/getters while submitted values retain false and empty', async () => {
+  const storage = createMemoryStorage();
+  const runtime = init({ storage });
+  await runtime.load(
+    'legacy',
+    `const original={title:{type:'Text',label:'Title',value:'default'},enabled:{type:'Switch',label:'Enabled',value:true}};
     module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',filters:original,
     popularNovels(page,options){if(options.filters===original) return [{path:'same',name:'Same'}];
-      return [{path:'changed',name:JSON.stringify(options.filters)}];},parseNovel(){return {name:'Legacy',path:'w',chapters:[]}},parseChapter(){return '<p>x</p>'}};`);
-  assert.equal((await call(runtime,'homepageAction',{action:{type:'popular'},page:1})).items[0].path,'same');
-  const result=await call(runtime,'homepageAction',{action:{type:'popular'},page:1,filters:{title:'',enabled:false}});
-  const fields=JSON.parse(result.items[0].title);
-  assert.equal(fields.title.value,'');assert.equal(fields.enabled.value,false);
+      return [{path:'changed',name:JSON.stringify(options.filters)}];},parseNovel(){return {name:'Legacy',path:'w',chapters:[]}},parseChapter(){return '<p>x</p>'}};`,
+  );
+  assert.equal(
+    (
+      await call(runtime, 'homepageAction', {
+        action: { type: 'popular' },
+        page: 1,
+      })
+    ).items[0].path,
+    'same',
+  );
+  const result = await call(runtime, 'homepageAction', {
+    action: { type: 'popular' },
+    page: 1,
+    filters: { title: '', enabled: false },
+  });
+  const fields = JSON.parse(result.items[0].title);
+  assert.equal(fields.title.value, '');
+  assert.equal(fields.enabled.value, false);
 });
 
-test('legacy settings are canonical and validated writes preserve the original raw storage key',async()=>{
-  const runtime=init();
-  await runtime.load('legacy',`const {storage}=require('@libs/storage');
+test('legacy settings are canonical and validated writes preserve the original raw storage key', async () => {
+  const storage = createMemoryStorage();
+  const runtime = init({ storage });
+  await runtime.load(
+    'legacy',
+    `const {storage}=require('@libs/storage');
     module.exports.default={id:'legacy',name:'Legacy',version:'not-semver',site:'https://example.org',
     get pluginSettings(){return {mirror:{type:'Switch',label:'Mirror',value:storage.get('mirror')??false},text:{label:'Text',value:''}}},
-    popularNovels(){return []},parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`);
-  assert.deepEqual((await call(runtime,'settings')).values,{mirror:false,text:''});
-  await call(runtime,'settingSet',{storageKey:'mirror',value:true});
-  assert.equal(await call(runtime,'storageGet',{storageKey:'mirror'}),true);
-  assert.equal(await call(runtime,'storageGet',{storageKey:'__nekori_api_v3_settings'}),undefined);
-  assert.equal((await call(runtime,'settings')).values.mirror,true);
-  await assert.rejects(call(runtime,'settingSet',{storageKey:'missing',value:true}),/Unknown setting/);
-  await assert.rejects(call(runtime,'settingSet',{storageKey:'mirror',value:'false'}),/value|boolean/i);
+    popularNovels(){return []},parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`,
+  );
+  assert.deepEqual((await call(runtime, 'settings')).values, {
+    mirror: false,
+    text: '',
+  });
+  await call(runtime, 'settingSet', { storageKey: 'mirror', value: true });
+  assert.equal(storage.module('legacy').storage.get('mirror'), true);
+  assert.equal(
+    storage.module('legacy').storage.get('__nekori_api_v3_settings'),
+    undefined,
+  );
+  assert.equal((await call(runtime, 'settings')).values.mirror, true);
+  await assert.rejects(
+    call(runtime, 'settingSet', { storageKey: 'missing', value: true }),
+    /Unknown setting/,
+  );
+  await assert.rejects(
+    call(runtime, 'settingSet', { storageKey: 'mirror', value: 'false' }),
+    /value|boolean/i,
+  );
 });
 
-test('legacy details retain opaque dates and paged source hints separately from volume labels',async()=>{
-  const runtime=init();
-  await runtime.load('legacy',`module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
+test('legacy details retain opaque dates and paged source hints separately from volume labels', async () => {
+  const storage = createMemoryStorage();
+  const runtime = init({ storage });
+  await runtime.load(
+    'legacy',
+    `module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
     isNekoriPlugin:true,minApiVersion:2,popularNovels(){return []},
     parseNovel(path){return {path,name:'Book',totalPages:12,description:'Summary',genre:'A, B',altNames:'One;Two',chapters:[{path:'c',name:'Chapter',page:'7',releaseTime:'yesterday'}]}},
     parsePage(path,page){return {chapters:[{path:'c'+page,name:'Chapter',releaseTime:'2026-01-01'}]}},
-    parseChapter(){return {state:'checkpoint',type:'video',html:'',noCache:true,noPrefetch:true}}};`);
-  const details=await call(runtime,'details',{path:'//opaque//#work'});
-  assert.equal(details.layout,'paged');assert.equal(details.totalPages,12);
-  assert.equal(details.summary,'Summary');assert.deepEqual(details.genres,['A','B']);
-  assert.deepEqual(details.alternativeNames,['One','Two']);
-  assert.equal(details.chapters[0].releasedAt,undefined);
-  assert.equal(details.chapters[0].page,undefined);
-  assert.deepEqual(details.chapters[0].compatibility,{sourcePage:'7',releaseText:'yesterday'});
-  const page=await call(runtime,'getChapterPage',{path:details.path,page:11});
-  assert.equal(page.chapters[0].path,'c11');assert.equal(page.chapters[0].releasedAt,dayjs('2026-01-01').toISOString());
-  const chapter=await call(runtime,'chapter',{path:'c',work:details.path});
-  assert.equal(chapter.message,undefined);assert.equal(chapter.html,'');assert.equal(chapter.noCache,true);
+    parseChapter(){return {state:'checkpoint',type:'video',html:'',noCache:true,noPrefetch:true}}};`,
+  );
+  const details = await call(runtime, 'details', { path: '//opaque//#work' });
+  assert.equal(details.layout, 'paged');
+  assert.equal(details.totalPages, 12);
+  assert.equal(details.summary, 'Summary');
+  assert.deepEqual(details.genres, ['A', 'B']);
+  assert.deepEqual(details.alternativeNames, ['One', 'Two']);
+  assert.deepEqual(details.chapters, [
+    {
+      path: 'c1',
+      title: 'Chapter',
+      releasedAt: dayjs('2026-01-01').toISOString(),
+    },
+  ]);
+  const cached = await call(runtime, 'getChapterPage', {
+    path: details.path,
+    page: 7,
+  });
+  assert.deepEqual(cached.chapters, [{ path: 'c', title: 'Chapter' }]);
+  const page = await call(runtime, 'getChapterPage', {
+    path: details.path,
+    page: 11,
+  });
+  assert.equal(page.chapters[0].path, 'c11');
+  assert.equal(page.chapters[0].releasedAt, dayjs('2026-01-01').toISOString());
+  const chapter = await call(runtime, 'chapter', {
+    path: 'c',
+    work: details.path,
+  });
+  assert.equal(chapter.message, 'Chapter requires interaction');
+  assert.equal(chapter.html, '');
+  assert.equal(chapter.noCache, true);
 });
 
-test('legacy short-page probing uses exact operation/payload cache, full-page and empty stop rules',async()=>{
-  const pagination=new LegacyPagination();const requests=[];
-  const request=async(page)=>{requests.push(page);return page<3?[{path:'p'+page,name:'Page '+page}]:[]};
-  assert.equal((await pagination.page('popular',{filter:'a'},1,request)).hasNextPage,true);
-  assert.deepEqual(requests,[1,2]);
-  assert.equal((await pagination.page('popular',{filter:'a'},2,request)).hasNextPage,false);
-  assert.deepEqual(requests,[1,2,3]);
-  await pagination.page('search',{filter:'a'},2,request);
-  await pagination.page('popular',{filter:'b'},2,request);
-  assert.deepEqual(requests,[1,2,3,2,3,2,3]);
-  let fullCalls=0;
-  const full=await pagination.page('full',{},1,async()=>{fullCalls++;return Array.from({length:20},(_,i)=>({path:String(i),name:'N'}))});
-  assert.equal(full.hasNextPage,true);assert.equal(fullCalls,1);
-  let emptyCalls=0;assert.equal((await pagination.page('empty',{},1,async()=>{emptyCalls++;return []})).hasNextPage,false);
-  assert.equal(emptyCalls,1);
+test('legacy short-page probing uses exact operation/payload cache, full-page and empty stop rules', async () => {
+  const pagination = new LegacyPagination();
+  const requests = [];
+  const request = async page => {
+    requests.push(page);
+    return page < 3 ? [{ path: 'p' + page, name: 'Page ' + page }] : [];
+  };
+  assert.equal(
+    (await pagination.page('popular', { filter: 'a' }, 1, request)).hasNextPage,
+    true,
+  );
+  assert.deepEqual(requests, [1, 2]);
+  assert.equal(
+    (await pagination.page('popular', { filter: 'a' }, 2, request)).hasNextPage,
+    false,
+  );
+  assert.deepEqual(requests, [1, 2, 3]);
+  await pagination.page('search', { filter: 'a' }, 2, request);
+  await pagination.page('popular', { filter: 'b' }, 2, request);
+  assert.deepEqual(requests, [1, 2, 3, 2, 3, 2, 3]);
+  let fullCalls = 0;
+  const full = await pagination.page('full', {}, 1, async () => {
+    fullCalls++;
+    return Array.from({ length: 20 }, (_, i) => ({
+      path: String(i),
+      name: 'N',
+    }));
+  });
+  assert.equal(full.hasNextPage, true);
+  assert.equal(fullCalls, 1);
+  let emptyCalls = 0;
+  assert.equal(
+    (
+      await pagination.page('empty', {}, 1, async () => {
+        emptyCalls++;
+        return [];
+      })
+    ).hasNextPage,
+    false,
+  );
+  assert.equal(emptyCalls, 1);
 });
 
-test('legacy probes conservatively survive errors and malformed results but cancellation propagates',async()=>{
-  for(const next of [()=>{throw new Error('offline')},()=>[{name:'No identity'}]]){
-    const pagination=new LegacyPagination();
-    assert.equal((await pagination.page('p',{},1,async page=>page===1?[{path:'p',name:'P'}]:next())).hasNextPage,true);
+test('legacy probes conservatively survive errors and malformed results but cancellation propagates', async () => {
+  for (const next of [
+    () => {
+      throw new Error('offline');
+    },
+    () => [{ name: 'No identity' }],
+  ]) {
+    const pagination = new LegacyPagination();
+    assert.equal(
+      (
+        await pagination.page('p', {}, 1, async page =>
+          page === 1 ? [{ path: 'p', name: 'P' }] : next(),
+        )
+      ).hasNextPage,
+      true,
+    );
   }
-  await assert.rejects(new LegacyPagination().page('p',{},1,async page=>{
-    if(page===1)return [{path:'p',name:'P'}];throw new DOMException('cancelled','AbortError');
-  }),{name:'AbortError'});
+  await assert.rejects(
+    new LegacyPagination().page('p', {}, 1, async page => {
+      if (page === 1) return [{ path: 'p', name: 'P' }];
+      throw new DOMException('cancelled', 'AbortError');
+    }),
+    { name: 'AbortError' },
+  );
 });
 
-test('legacy settings never borrow a same-named value from the authored V3 collection',async()=>{
-  const runtime=init();
-  await runtime.load('legacy',`const {storage}=require('@libs/storage');storage.set('__nekori_api_v3_settings',{mirror:true});
+test('legacy settings never borrow a same-named value from the authored V3 collection', async () => {
+  const storage = createMemoryStorage();
+  const runtime = init({ storage });
+  await runtime.load(
+    'legacy',
+    `const {storage}=require('@libs/storage');storage.set('__nekori_api_v3_settings',{mirror:true});
     module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
     pluginSettings:{mirror:{type:'Switch',label:'Mirror',value:false}},popularNovels(){return []},
-    parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`);
-  assert.equal((await call(runtime,'settings')).values.mirror,false);
-  assert.deepEqual(await call(runtime,'storageGet',{storageKey:'__nekori_api_v3_settings'}),{mirror:true});
+    parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`,
+  );
+  assert.equal((await call(runtime, 'settings')).values.mirror, false);
+  assert.deepEqual(
+    storage.module('legacy').storage.get('__nekori_api_v3_settings'),
+    { mirror: true },
+  );
 });
 
-test('legacy browse probe cache expires after sixty seconds',async()=>{
-  const original=Date.now;let now=100_000;Date.now=()=>now;
+test('legacy browse probe cache expires after sixty seconds', async () => {
+  const original = Date.now;
+  let now = 100_000;
+  Date.now = () => now;
   try {
-    const pagination=new LegacyPagination();let count=0;
-    const request=async page=>{count++;return [{path:String(page),name:'Page'}]};
-    await pagination.page('p',{},1,request);assert.equal(count,2);
-    now+=60_001;
-    await pagination.page('p',{},2,request);assert.equal(count,4);
-  } finally {Date.now=original;}
+    const pagination = new LegacyPagination();
+    let count = 0;
+    const request = async page => {
+      count++;
+      return [{ path: String(page), name: 'Page' }];
+    };
+    await pagination.page('p', {}, 1, request);
+    assert.equal(count, 2);
+    now += 60_001;
+    await pagination.page('p', {}, 2, request);
+    assert.equal(count, 4);
+  } finally {
+    Date.now = original;
+  }
 });
 
-test('legacy submitted wrapped exclusion filters retain optional include/exclude compatibility',async()=>{
-  const runtime=init();
-  await runtime.load('legacy',`module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
+test('legacy submitted canonical exclusion filters become the original wrapped plugin payload', async () => {
+  const storage = createMemoryStorage();
+  const runtime = init({ storage });
+  await runtime.load(
+    'legacy',
+    `module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
     filters:{genres:{type:'XCheckbox',label:'Genres',value:{include:[]},options:[{label:'A',value:'a'}]}},
     popularNovels(page,options){return [{path:'p',name:JSON.stringify(options.filters.genres.value)}]},
-    parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`);
-  const page=await call(runtime,'homepageAction',{action:{type:'popular'},page:1,filters:{genres:{type:'XCheckbox',value:{include:['a']}}}});
-  assert.deepEqual(JSON.parse(page.items[0].title),{include:['a'],exclude:[]});
+    parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};`,
+  );
+  const page = await call(runtime, 'homepageAction', {
+    action: { type: 'popular' },
+    page: 1,
+    filters: { genres: { include: ['a'], exclude: [] } },
+  });
+  assert.deepEqual(JSON.parse(page.items[0].title), {
+    include: ['a'],
+    exclude: [],
+  });
 });

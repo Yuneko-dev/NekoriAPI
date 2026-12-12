@@ -27,10 +27,3 @@ export function evaluateSource(
     throw new Error(`Plugin "${key}" evaluated but exported no default`);
   return result as LegacyPlugin;
 }
-
-export function evaluateExpression(
-  plugin: LegacyPlugin,
-  expression: string,
-): Promise<unknown> {
-  return Promise.resolve(Function('plugin', `return (${expression});`)(plugin));
-}

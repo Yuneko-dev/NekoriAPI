@@ -37,8 +37,8 @@ test('effective chapter content type follows loaded response, chapter hint, work
     assert.equal(canonical.contentType, type);
     assert.equal(canonical.type, undefined);
     assert.equal(canonical.html, 'body');
-    assert.equal((await runtime.call('plugin.parseChapter', { id: 'fixture', path, work })).type, type);
+    assert.equal((await runtime.get('fixture').chapter({path,work})).contentType,type);
   }
   await runtime.load('fixture', v3Source());
-  assert.equal((await runtime.call('plugin.parseChapter', { id: 'fixture', path: '/unknown', work: '/unknown' })).type, 'novel');
+  assert.equal((await runtime.call('plugin.chapter', { id: 'fixture', path: '/unknown', work: '/unknown' })).contentType, 'novel');
 });

@@ -3,18 +3,17 @@ import { imageRequest } from '../runtime/image-request';
 import type { LegacyPlugin, RuntimeBindings } from '../runtime/types';
 import {
   cloneJsonValue,
+  ContentType,
+  ContentWarning,
   HomepageType,
   NekoriEvents,
   type OperationSource,
   resolveValues,
   validateFieldValue,
+  validateSchema,
 } from '../sdk';
 import { registries } from '../sdk/registry';
-import {
-  legacyChapter,
-  legacyChapterPage,
-  legacyDetails,
-} from './legacy-content';
+import { legacyChapter, LegacyContent } from './legacy-content';
 import {
   legacyFilterPayload,
   legacyFilters,
@@ -23,7 +22,8 @@ import {
 import { LegacyPagination } from './legacy-pagination';
 
 export interface LegacyCompatibility {
-  metadata: () => LegacyPlugin;
+  metadata: () => import('../runtime/loaded-source').RuntimeMetadata;
+  documentStorage: boolean;
   saveSetting: (storageKey: string, value: unknown) => unknown;
 }
 /** Internal normalized operations. This is deliberately NOT an authored V3 manifest. */
@@ -39,25 +39,25 @@ export function adaptLegacy(
       raw.minApiVersion > 3)
   )
     throw new Error(`Unsupported Nekori API version: ${raw.minApiVersion}`);
-  raw.contentWarning = [0, 1, 2, 3].includes(raw.contentWarning)
-    ? raw.contentWarning
-    : 0;
-  raw.contentType = ['novel', 'mixed', 'image', 'video'].includes(
-    raw.contentType,
-  )
-    ? raw.contentType
-    : 'novel';
-  raw.imageRequestInit = imageRequest(
-    raw.imageRequestInit,
-    bindings.getUserAgent,
-  );
+  // Normalize through closures, never by assigning to historical getters or replacing this.
+  const contentType = () => {
+    const value = raw.contentType;
+    return Object.values(ContentType).includes(value)
+      ? value
+      : ContentType.Novel;
+  };
+  const contentWarning = () => {
+    const value = raw.contentWarning;
+    return [0, 1, 2, 3].includes(value) ? value : ContentWarning.Unspecified;
+  };
   const pagination = new LegacyPagination();
+  const content = new LegacyContent(raw);
   const plugin = {
     get baseUrl() {
       return raw.site;
     },
     get defaultContentType() {
-      return raw.contentType;
+      return contentType();
     },
     renderHomepage: () => [
       { type: HomepageType.Popular },
@@ -65,17 +65,20 @@ export function adaptLegacy(
     ],
     getFilters: () => legacyFilters(raw),
     getSettings: () => legacyInputs(raw.pluginSettings),
-    search: ({ query, page }: any) =>
-      pagination.page('search', { query }, page, number =>
-        raw.searchNovels(query, number),
-      ),
-    details: ({ path }: any) => legacyDetails(raw, path),
+    ...(typeof raw.searchNovels === 'function'
+      ? {
+          search: ({ query, page }: any) =>
+            pagination.page('search', { query }, page, number =>
+              raw.searchNovels(query, number),
+            ),
+        }
+      : {}),
+    details: ({ path }: any) => content.details(path),
     chapter: ({ path }: any) => legacyChapter(raw, path),
     resolveUrl: ({ path, kind }: any) => legacyUrl(raw, path, kind === 'work'),
     ...(typeof raw.parsePage === 'function'
       ? {
-          getChapterPage: ({ path, page }: any) =>
-            legacyChapterPage(raw, path, page),
+          getChapterPage: ({ path, page }: any) => content.page(path, page),
         }
       : {}),
   } satisfies OperationSource;
@@ -102,48 +105,47 @@ export function adaptLegacy(
   );
   registries.set(plugin, { requests, broadcasts: new Map() });
   const compatibility: LegacyCompatibility = {
+    documentStorage: raw.webStorageUtilized === true,
     metadata: () => ({
       id: raw.id,
       name: raw.name,
       version: raw.version,
       lang: raw.lang,
-      apiVersion: 3,
-      sourceApiVersion: raw.minApiVersion,
-      origin: raw.isNekoriPlugin === true ? 'nekori' : 'lnreader',
-      minApiVersion: raw.minApiVersion,
-      isNekoriPlugin: raw.isNekoriPlugin === true,
+      apiVersion: 3 as const,
       baseUrl: raw.site,
-      site: raw.site,
-      contentWarning: raw.contentWarning,
-      contentType: raw.contentType,
-      webStorageUtilized: raw.webStorageUtilized === true,
-      imageRequestInit: raw.imageRequestInit,
+      contentWarning: contentWarning(),
+      defaultContentType: contentType(),
+      imageRequestInit: imageRequest(
+        raw.imageRequestInit,
+        bindings.getUserAgent,
+      ),
     }),
-    saveSetting: (storageKey, value) => {
-      const leaf = legacyInputs(raw.pluginSettings).find(
-        (node: any) => node.key === storageKey,
-      ) as any;
+    saveSetting: async (storageKey, value) => {
+      const leaf = validateSchema(
+        legacyInputs(raw.pluginSettings),
+        'setting',
+      ).find(node => node.key === storageKey);
       if (!leaf) throw new Error(`Unknown setting: ${storageKey}`);
       validateFieldValue(leaf, value);
       const resolved = resolveValues([leaf], { [storageKey]: value });
       const storage = bindings.storage.module(key).storage;
       if (bindings.storage.set)
-        return bindings.storage.set(key, storageKey, resolved[storageKey]);
-      storage.set(storageKey, cloneJsonValue(resolved[storageKey]));
+        await bindings.storage.set(key, storageKey, resolved[storageKey]);
+      else storage.set(storageKey, cloneJsonValue(resolved[storageKey]));
       return null;
     },
   };
   return { plugin, compatibility };
 }
-export function legacyUrl(
+export async function legacyUrl(
   plugin: LegacyPlugin,
   path: string,
   isNovel?: boolean,
-): string | Promise<string> {
+): Promise<string> {
   if (isUrlAbsolute(path)) return path;
   try {
     return typeof plugin.resolveUrl === 'function'
-      ? plugin.resolveUrl(path, isNovel)
+      ? await plugin.resolveUrl(path, isNovel)
       : plugin.site + path;
   } catch {
     return path;

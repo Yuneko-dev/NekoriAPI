@@ -36,7 +36,7 @@ test('submitted filters validate options and preserve false, zero and empty valu
 test('autocomplete without a request handler is rejected instead of silently yielding no suggestions', async () => {
   const runtime = init();
   await runtime.load('fixture', v3Source({ methods: `async getFilters(){return [{type:'text',key:'title',label:'Title',defaultValue:'',autocomplete:true}];},` }));
-  await assert.rejects(runtime.call('plugin.filterDefinitions', { id: 'fixture' }), /handler|autocomplete|filter.input/i);
+  await assert.rejects(runtime.call('plugin.filters', { id: 'fixture' }), /handler|autocomplete|filter.input/i);
 });
 
 test('invalid manifest, chapter content, details and numeric chapter pages reject at the runtime boundary', async () => {
@@ -53,11 +53,11 @@ test('invalid manifest, chapter content, details and numeric chapter pages rejec
   ]) {
     const runtime = init();
     await runtime.load('fixture', v3Source({ methods: `async chapter(){return ${JSON.stringify(response)};},` }));
-    await assert.rejects(runtime.call('plugin.parseChapter', { id: 'fixture', path: '/c', work: '/w' }));
+    await assert.rejects(runtime.call('plugin.chapter', { id: 'fixture', path: '/c', work: '/w' }));
   }
   const runtime = init();
   await runtime.load('fixture', v3Source({ methods: `async getChapterPage(){return {chapters:[]};},` }));
   for (const page of [0, -1, 1.1, '02', ' 2', null]) {
-    await assert.rejects(runtime.call('plugin.parsePage', { id: 'fixture', path: '/w', page }), /page/i);
+    await assert.rejects(runtime.call('plugin.getChapterPage', { id: 'fixture', path: '/w', page }), /page/i);
   }
 });

@@ -22,51 +22,10 @@
       "types": "./dist/react-native.d.ts",
       "default": "./dist/react-native.js"
     },
-    "./package.json": "./package.json",
-    "./legacy/chapter-content": {
-      "react-native": "./src/legacy/chapter-content.ts",
-      "types": "./dist/legacy/chapter-content.d.ts",
-      "default": "./dist/legacy/chapter-content.js"
-    },
-    "./legacy/chapter-page": {
-      "react-native": "./src/legacy/chapter-page.ts",
-      "types": "./dist/legacy/chapter-page.d.ts",
-      "default": "./dist/legacy/chapter-page.js"
-    },
-    "./react-native/constants": {
-      "react-native": "./src/react-native/constants.ts",
-      "types": "./dist/react-native/constants.d.ts",
-      "default": "./dist/react-native/constants.js"
-    },
-    "./react-native/create-fetch": {
-      "react-native": "./src/react-native/create-fetch.ts",
-      "types": "./dist/react-native/create-fetch.d.ts",
-      "default": "./dist/react-native/create-fetch.js"
-    },
-    "./react-native/filter-types": {
-      "react-native": "./src/react-native/filter-types.ts",
-      "types": "./dist/react-native/filter-types.d.ts",
-      "default": "./dist/react-native/filter-types.js"
-    },
-    "./react-native/noble-wrapper": {
-      "react-native": "./src/react-native/noble-wrapper.ts",
-      "types": "./dist/react-native/noble-wrapper.d.ts",
-      "default": "./dist/react-native/noble-wrapper.js"
-    },
-    "./react-native/plugin-error": {
-      "react-native": "./src/react-native/plugin-error.ts",
-      "types": "./dist/react-native/plugin-error.d.ts",
-      "default": "./dist/react-native/plugin-error.js"
-    },
     "./react-native/storage": {
       "react-native": "./src/react-native/storage.ts",
       "types": "./dist/react-native/storage.d.ts",
       "default": "./dist/react-native/storage.js"
-    },
-    "./react-native/node-html-markdown": {
-      "react-native": "./src/react-native/node-html-markdown/index.ts",
-      "types": "./dist/react-native/node-html-markdown/index.d.ts",
-      "default": "./dist/react-native/node-html-markdown/index.js"
     }
   },
   "files": [

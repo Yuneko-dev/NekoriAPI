@@ -15,7 +15,7 @@ for(const value of ['2026-12-09','January 5, 2025','05 Jan 2025','2025-01-05T12:
 }
 for(const value of ['3 days ago','2 seconds ago','2 Hours Ago','2 months ago','2 years ago','yesterday','just now','not a date']) {
   test(`unparseable legacy date remains text without an invented instant: ${value}`,()=>{
-    assert.deepEqual(legacyReleaseTime(value),{releaseText:value});
+    assert.deepEqual(legacyReleaseTime(value),{});
   });
 }
 for(const value of [undefined,null,'','  ',false,0,{},[]]) {
@@ -39,9 +39,9 @@ test('canonical legacy details and chapter pages validate dates without bypass a
     parseChapter(){return '<p>chapter</p>'}};`);
   const details=await runtime.call('plugin.details',{id:'dates',path:'//raw/#work'});
   assert.equal(details.chapters[0].releasedAt,'2025-01-05T05:30:00.000Z');
-  assert.deepEqual(details.chapters[1].compatibility,{sourcePage:'1',releaseText:'3 days ago'});
+  assert.equal(details.chapters[1].compatibility,undefined);
   assert.equal(details.chapters[1].releasedAt,undefined);assert.equal(details.chapters[2].releasedAt,undefined);
   const page=await runtime.call('plugin.getChapterPage',{id:'dates',path:'//raw/#work',page:2});
   assert.equal(page.chapters[0].releasedAt,dayjs('2026-12-09').toISOString());
-  assert.deepEqual(page.chapters[1].compatibility,{sourcePage:'2',releaseText:'not a date'});
+  assert.equal(page.chapters[1].compatibility,undefined);
 });

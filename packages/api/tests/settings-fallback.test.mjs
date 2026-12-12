@@ -27,10 +27,10 @@ test('canonical setting/filter envelopes preserve every definition and effective
   const filters = await runtime.call('plugin.filters', { id:'fixture' });
   assert.equal(filters.definitions[1].type,'number');
   assert.deepEqual(filters.values,{title:'',year:2026});
-  await runtime.call('plugin.storageSet', { id: 'fixture', storageKey: 'mirror', value: true });
+  await runtime.call('plugin.settingSet', { id: 'fixture', storageKey: 'mirror', value: true });
   assert.equal((await runtime.call('plugin.settings', { id: 'fixture' })).values.mirror, true);
   for (const [storageKey, value] of [['session', true], ['edition', 'new']]) {
-    await assert.rejects(runtime.call('plugin.storageSet', { id: 'fixture', storageKey, value }), /TODO|lifecycle/);
+    await assert.rejects(runtime.call('plugin.settingSet', { id: 'fixture', storageKey, value }), /TODO|lifecycle/);
   }
 });
 
@@ -52,13 +52,13 @@ test('invalid persisted overrides stay raw while settings DTO and effective cont
   assert.equal(dto.values.edition, 'current');
   assert.equal(dto.values.session, false);
   const metadata = await runtime.call('plugin.metadata', { id: 'fixture' });
-  assert.equal(metadata.site, 'https://example.org');
+  assert.equal(metadata.baseUrl, 'https://example.org');
   const page = await runtime.call('plugin.search', { id: 'fixture', query: 'q', page: 1 });
   assert.deepEqual(JSON.parse(page.items[0].title).settings, { mirror: false, edition: 'current', session: false });
-  assert.equal(await runtime.call('plugin.storageGet', { id: 'fixture', storageKey: 'mirror' }), 'false');
+  assert.equal(storage.module('fixture').storage.get(V3_SETTINGS_KEY).mirror, 'false');
   assert.deepEqual(storage.module('fixture').storage.get(V3_SETTINGS_KEY), raw);
-  await runtime.call('plugin.storageSet', { id: 'fixture', storageKey: 'mirror', value: true });
+  await runtime.call('plugin.settingSet', { id: 'fixture', storageKey: 'mirror', value: true });
   assert.equal((await runtime.call('plugin.settings', { id: 'fixture' })).values.mirror, true);
-  assert.equal((await runtime.call('plugin.metadata', { id: 'fixture' })).site, 'https://mirror.example.org');
+  assert.equal((await runtime.call('plugin.metadata', { id: 'fixture' })).baseUrl, 'https://mirror.example.org');
   assert.deepEqual(storage.module('fixture').storage.get(V3_SETTINGS_KEY), { ...raw, mirror: true });
 });

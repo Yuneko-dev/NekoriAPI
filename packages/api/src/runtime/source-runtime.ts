@@ -1,4 +1,3 @@
-import { workDto } from '../adapters/host-dto';
 import type { LegacyCompatibility } from '../adapters/legacy-adapter';
 import { flattenSettings, runOperation } from '../runtime/operation-context';
 import type {
@@ -18,14 +17,16 @@ import {
   validatePluginDefinition,
   validateWorkPage,
 } from '../sdk';
+import * as canonical from './canonical-output';
 import { filtersFor, filterValues } from './input-schema';
+import { freezeMetadata } from './loaded-source';
 import { SourceContent } from './source-content';
 import { v3Metadata } from './source-metadata';
 import { saveSetting } from './source-settings';
 
 export class SourceRuntime {
   readonly plugin: OperationSource;
-  readonly facade: LegacyPlugin;
+  private readonly identity: import('./loaded-source').RuntimeMetadata;
   private readonly dispatcher: ReturnType<typeof createPluginDispatcher>;
   private readonly content: SourceContent;
 
@@ -39,10 +40,17 @@ export class SourceRuntime {
     if (!compatibility) validatePluginDefinition(raw);
     this.plugin = raw as OperationSource;
     this.dispatcher = createPluginDispatcher(this.plugin);
-    this.facade =
+    this.identity =
       compatibility?.metadata() ??
       v3Metadata(raw as SourcePlugin, bindings, options);
-    this.content = new SourceContent(this.plugin, !!compatibility);
+    this.content = new SourceContent(this.plugin);
+  }
+
+  async metadata(): Promise<import('./loaded-source').RuntimeMetadata> {
+    return (await this.call(
+      'metadata',
+      {},
+    )) as import('./loaded-source').RuntimeMetadata;
   }
 
   async call(method: string, args: any): Promise<unknown> {
@@ -53,31 +61,30 @@ export class SourceRuntime {
       async (ctx, settingsSchema) => {
         switch (method) {
           case 'metadata':
-            return {
-              ...(this.compatibility?.metadata() ?? this.facade),
-              site: ctx.baseUrl,
+            return freezeMetadata({
+              ...(this.compatibility?.metadata() ?? this.identity),
               baseUrl: ctx.baseUrl,
-            };
+            });
           case 'homepage':
-            return this.plugin.renderHomepage(ctx);
-          case 'settingsDefinitions':
-            return settingsSchema;
+            return canonical.homepage(await this.plugin.renderHomepage(ctx));
           case 'settings':
-            return { definitions: settingsSchema, values: ctx.settings };
-          case 'filterDefinitions':
-            return filtersFor(this.plugin, ctx, this.dispatcher);
+            return {
+              definitions: canonical.schema(settingsSchema),
+              values: ctx.settings,
+            };
           case 'filters': {
             const nodes = await filtersFor(this.plugin, ctx, this.dispatcher);
-            return { definitions: nodes, values: resolveValues(nodes, {}) };
+            return {
+              definitions: canonical.schema(nodes),
+              values: resolveValues(nodes, {}),
+            };
           }
           case 'settingSet':
             return this.compatibility
               ? this.compatibility.saveSetting(args.storageKey, args.value)
               : saveSetting(ctx, settingsSchema, args);
-          case 'popularNovels':
           case 'homepageAction':
-            return this.browse(ctx, method, args);
-          case 'searchNovels':
+            return this.browse(ctx, args);
           case 'search': {
             if (!this.plugin.search)
               throw new Error('Plugin does not implement search');
@@ -87,17 +94,12 @@ export class SourceRuntime {
               ctx,
               query: args.query,
               page: args.page,
-              filters: filterValues(schema, args.filters, !!this.compatibility),
+              filters: filterValues(schema, args.filters),
             });
             validateWorkPage(args.page, value);
-            this.content.rememberWorks(value.items);
-            return method === 'search'
-              ? value
-              : {
-                  novels: value.items.map(workDto),
-                  hasNextPage: value.hasNextPage,
-                  totalPages: value.totalPages,
-                };
+            const result = canonical.workPage(value, args.page);
+            this.content.rememberWorks(result.items);
+            return result;
           }
           case 'filterSuggestions': {
             const schema = await filtersFor(this.plugin, ctx, this.dispatcher);
@@ -112,29 +114,30 @@ export class SourceRuntime {
                 ctx,
                 key: args.filterKey,
                 query: args.query,
-                values: filterValues(
-                  schema,
-                  args.values ?? args.filters,
-                  !!this.compatibility,
-                ),
+                values: filterValues(schema, args.values),
               },
             );
-            return { suggestions };
+            return { suggestions: canonical.options(suggestions) };
           }
+          case 'details':
+            return this.content.details(ctx, args.path);
+          case 'getChapterPage':
+            return this.content.page(ctx, args.path, args.page);
+          case 'chapter':
+            return this.content.chapter(ctx, args.path, args.work);
+          case 'resolveUrl':
+            return this.content.resolveUrl(ctx, args.path, args.kind);
           default:
-            return this.content.call(ctx, method, args);
+            throw new Error(`Unsupported source operation: ${method}`);
         }
       },
       !!this.compatibility,
     );
   }
 
-  private async browse(ctx: Context, method: string, args: any) {
-    const homepage = await this.plugin.renderHomepage(ctx);
-    const type = args.showLatestNovels
-      ? HomepageType.Latest
-      : HomepageType.Popular;
-    const action = method === 'homepageAction' ? args.action : { type };
+  private async browse(ctx: Context, args: any) {
+    const homepage = canonical.homepage(await this.plugin.renderHomepage(ctx));
+    const action = args.action;
     if (
       !homepage.some(
         entry =>
@@ -150,18 +153,13 @@ export class SourceRuntime {
       ctx,
       action,
       page: args.page,
-      filters: filterValues(schema, args.filters, !!this.compatibility),
+      filters: filterValues(schema, args.filters),
       ...(this.compatibility && args.filters === undefined
         ? { compatibility: { useDeclaredFilters: true } }
         : {}),
     });
-    this.content.rememberWorks(value.items);
-    return method === 'homepageAction'
-      ? value
-      : {
-          novels: value.items.map(workDto),
-          hasNextPage: value.hasNextPage,
-          totalPages: value.totalPages,
-        };
+    const result = canonical.workPage(value, args.page);
+    this.content.rememberWorks(result.items);
+    return result;
   }
 }
