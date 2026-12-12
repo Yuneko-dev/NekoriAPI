@@ -177,7 +177,7 @@ export async function legacyChapter(
 export class LegacyContent {
   private readonly pages = new Map<string, Map<number, Chapter[]>>();
   constructor(private readonly plugin: LegacyPlugin) {}
-  async details(path: string): Promise<Details> {
+  async details(path: string, context = 'background'): Promise<Details> {
     if (typeof this.plugin.parsePage !== 'function')
       return legacyDetails(this.plugin, path);
     const value = normalizePluginNovel(
@@ -196,7 +196,7 @@ export class LegacyContent {
       items.push(details.chapters[index]);
       groups.set(page, items);
     }
-    this.remember(path, groups);
+    this.remember(JSON.stringify([context, path]), groups);
     if (!groups.has(1)) {
       // A different initially supplied page cannot stand in for source page one.
       // Preserve the other groups if this request fails, but never cache a failed empty page.
@@ -205,13 +205,14 @@ export class LegacyContent {
     }
     return { ...details, chapters: groups.get(1)! };
   }
-  async page(path: string, page: number) {
-    const cached = this.pages.get(path)?.get(page);
+  async page(path: string, page: number, context = 'background') {
+    const cacheKey = JSON.stringify([context, path]);
+    const cached = this.pages.get(cacheKey)?.get(page);
     if (cached) return { chapters: cached };
     const result = await legacyChapterPage(this.plugin, path, page);
-    const groups = this.pages.get(path) ?? new Map<number, Chapter[]>();
+    const groups = this.pages.get(cacheKey) ?? new Map<number, Chapter[]>();
     groups.set(page, [...result.chapters]);
-    this.remember(path, groups);
+    this.remember(cacheKey, groups);
     return result;
   }
   private remember(path: string, groups: Map<number, Chapter[]>) {

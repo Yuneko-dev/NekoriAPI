@@ -1,5 +1,6 @@
 import type { LoadOptions, RuntimeBindings } from '../runtime/types';
 import { member, text } from '../schema/assertions';
+import { snapshotHostPermissions } from '../schema/host-permissions';
 import {
   ContentType,
   ContentWarning,
@@ -31,6 +32,7 @@ export function snapshotMetadata(
     defaultContentType,
     contentWarning,
     imageRequestInit,
+    hostPermissions,
     assets,
   } = metadata as Record<string, unknown>;
   if (apiVersion !== 3)
@@ -57,6 +59,7 @@ export function snapshotMetadata(
     'content warning',
   );
 
+  const permissions = snapshotHostPermissions(hostPermissions);
   let sourceAssets: RuntimeMetadata['assets'];
   if (assets !== undefined) {
     if (assets === null || typeof assets !== 'object' || Array.isArray(assets))
@@ -81,6 +84,7 @@ export function snapshotMetadata(
     defaultContentType,
     contentWarning,
     imageRequestInit: snapshotImageRequest(imageRequestInit, userAgent),
+    ...(permissions !== undefined ? { hostPermissions: permissions } : {}),
     ...(sourceAssets ? { assets: sourceAssets } : {}),
   });
 }
@@ -117,6 +121,7 @@ export function v3Metadata(
       contentWarning: plugin.contentWarning ?? 0,
       defaultContentType: plugin.defaultContentType ?? ContentType.Novel,
       imageRequestInit: plugin.imageRequestInit ?? {},
+      hostPermissions: plugin.hostPermissions,
       assets: plugin.assets,
     },
     bindings.getUserAgent,

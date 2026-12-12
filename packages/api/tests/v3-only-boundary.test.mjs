@@ -42,6 +42,7 @@ const metadataKeys = [
   'defaultContentType',
   'contentWarning',
   'imageRequestInit',
+  'hostPermissions',
 ];
 for (const format of [undefined, 1, 2, 3])
   test(`all public source access is V3-only for authored format ${
@@ -142,6 +143,11 @@ test('the root exports and RPC allowlist contain only the frozen canonical contr
     ].map(name => 'plugin.' + name),
     'host.capabilities',
     'host.documentStorageSet',
+    'host.sessionBegin',
+    'host.sessionEnd',
+    'host.activationCommit',
+    'host.settingsExport',
+    'host.settingsRestore',
     'pluginCatalog.normalize',
     'pluginCatalog.normalizeMetadata',
   ]);
@@ -206,6 +212,9 @@ test('generic document storage capability stays outside source identity', async 
   );
   assert.deepEqual(await runtime.call('host.capabilities', { id: 'legacy' }), {
     documentStorage: true,
+    requestPolicy: { version: 1, rules: [
+      { scheme: 'https', host: 'legacy.example', port: '443', subdomains: false },
+    ] },
   });
   await runtime.call('host.documentStorageSet', {
     id: 'legacy',
@@ -220,10 +229,13 @@ test('generic document storage capability stays outside source identity', async 
   await runtime.load('fixture', v3Source());
   assert.deepEqual(await runtime.call('host.capabilities', { id: 'fixture' }), {
     documentStorage: false,
+    requestPolicy: { version: 1, rules: [
+      { scheme: 'https', host: 'example.org', port: null, subdomains: false },
+    ] },
   });
   await assert.rejects(
     runtime.call('host.documentStorageSet', { id: 'fixture' }),
-    /does not use document storage/,
+    /does not support document storage/,
   );
   assert.equal('webStorageUtilized' in runtime.get('legacy').metadata, false);
 });
@@ -400,7 +412,7 @@ test('only fields belonging to each schema variant can cross the nested boundary
     ]}]},
     async getFilters(){return [{type:'text',key:'query',label:'Query',defaultValue:'',autocomplete:true,min:{secret:true}}]},
   `,
-      registration: `events.handle(NekoriEvents.FilterInput,()=>[{label:'Suggestion',value:'',site:'hidden',compatibility:{raw:true}}]);`,
+      registration: `events.handle(NekoriEvents.FilterAutocomplete,()=>[{label:'Suggestion',value:'',site:'hidden',compatibility:{raw:true}}]);`,
     }),
   );
   assert.deepEqual(await source.settings(), {
@@ -678,7 +690,8 @@ test('legacy metadata refresh revalidates scalar types and preserves initial fro
   assert.equal(source.metadata.name, identity.name);
   assert.equal(source.metadata.version, identity.version);
   assert.equal(source.metadata.baseUrl, identity.site);
-  for (const key of ['id', 'name', 'version', 'site', 'lang']) {
+  // site is pinned for this load; the malformed-site load case is covered above.
+  for (const key of ['id', 'name', 'version', 'lang']) {
     const previous = identity[key];
     identity[key] = { private: true };
     await assert.rejects(
@@ -694,7 +707,10 @@ test('legacy metadata refresh revalidates scalar types and preserves initial fro
   const metadata = await runtime.call('plugin.metadata', { id: 'identity' });
   assert.equal(metadata.lang, identity.lang);
   assert.equal(metadata.name, identity.name);
-  assert.equal(metadata.baseUrl, identity.site);
+  assert.equal(metadata.baseUrl, source.metadata.baseUrl);
+  assert.equal((await source.resolveUrl({ path: '/book', kind: 'work' })).url, source.metadata.baseUrl + '/book');
+  const next = await runtime.load('identity', identitySource);
+  assert.equal(next.metadata.baseUrl, identity.site);
   assert.equal(Object.isFrozen(metadata), true);
   assert.equal(source.metadata.name, '  Historical label  ');
   assert.equal(source.metadata.baseUrl, 'legacy:opaque // base#fragment');
@@ -708,9 +724,11 @@ test('every bound canonical operation and matching RPC finalizes storage on succ
     modules: { '@fixture/state': state },
     storage: {
       ...storage,
-      async flush(key) {
-        flushes.push(key);
-        await storage.flush(key);
+      async flush(key, beforeCommit) {
+        const receipt = await storage.flush(key, beforeCommit);
+        // Count actual commits, not attempts to drain an empty journal.
+        if (receipt) flushes.push(key);
+        return receipt;
       },
     },
   });
@@ -722,7 +740,7 @@ test('every bound canonical operation and matching RPC finalizes storage on succ
     async getFilters(){return [{type:'text',key:'query',label:'Query',defaultValue:'',autocomplete:true}]},
     async getChapterPage(){return {chapters:[]}},
   `,
-      registration: `events.handle(NekoriEvents.FilterInput,()=>[]);`,
+      registration: `events.handle(NekoriEvents.FilterAutocomplete,()=>[]);`,
     }),
   );
   const cases = [

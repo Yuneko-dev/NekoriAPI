@@ -159,3 +159,24 @@ test('canonical cache outputs whitelist nested metadata, assets, locations and h
   assert.throws(() => normalizeCatalogMetadata({ metadata: { ...old, metadata: incomplete } }), /incomplete/);
   assert.throws(() => normalizeCatalogMetadata({ metadata: { ...legacy, apiVersion: 4 } }), /apiVersion/);
 });
+
+test('dynamic historical sites do not discard a catalog or become an implicit origin', async () => {
+  const runtime = init();
+  const entries = [
+    legacy,
+    { ...legacy, id: 'ln.hako.vn', site: 'domain', minApiVersion: 1 },
+    { ...legacy, id: 'yuneko.m3uplayer', site: 'referer', minApiVersion: 2 },
+    { ...legacy, id: 'unavailable', site: 'file:///invalid' },
+    { ...legacy, id: 'missing', site: null },
+    v3,
+  ];
+  const result = await runtime.call('pluginCatalog.normalize', { entries });
+  assert.deepEqual(result.items.map(item => item.baseUrl), [legacy.site, '', '', '', '', v3.baseUrl]);
+  assert.deepEqual(normalizeCatalog({ entries: result }), result);
+  for (const item of result.items) noLegacy(item);
+  for (const baseUrl of ['', 'domain', 'file:///invalid'])
+    assert.throws(() => normalizeCatalog({ entries: [{ ...v3, baseUrl }] }));
+  assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: 'domain', url: 'relative' }] }));
+  assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: 'domain', iconUrl: 'not-a-url' }] }));
+  assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: {} }] }));
+});

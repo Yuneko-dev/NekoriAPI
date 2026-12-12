@@ -1,12 +1,61 @@
-import type { CoreIdentity, PluginStorage } from '../sdk';
+import type { CompiledHostPermissions } from '../schema/host-permissions';
+import type { Change, CoreIdentity, JsonValue, PluginStorage } from '../sdk';
+import type { CookieCapabilityBindings, CookieFacade } from './cookie-policy';
+
+export interface RuntimeCallOptions {
+  readonly signal?: AbortSignal;
+  readonly sessionId?: string;
+}
+export interface StorageCommitReceipt {
+  readonly commitId: string;
+  readonly changes: readonly Change<JsonValue>[];
+  readonly hostState?: JsonValue;
+}
+export interface StorageCommitPreview {
+  readonly changes: readonly Change<JsonValue>[];
+  readonly hostState?: JsonValue;
+  readonly depth: number;
+}
+export interface ModuleCapabilities {
+  readonly fetch: typeof fetch;
+  createCookies(bindings: CookieCapabilityBindings): CookieFacade;
+  assertActive(): void;
+  getRequestPolicy(): {
+    readonly version: 1;
+    readonly rules: CompiledHostPermissions;
+  };
+}
+export type ModuleFactory = (
+  capabilities: ModuleCapabilities,
+) => Record<string, unknown>;
+export interface DeliveryReport {
+  readonly event: 'ready' | 'setting.change' | 'storage.change';
+  readonly delivered: number;
+  readonly failed: number;
+  readonly status: 'delivered' | 'failed' | 'closed';
+}
 
 /** Historical plugins are deliberately structural: getters and receiver binding survive. */
 export type LegacyPlugin = Record<string, any>;
 export interface StorageBindings {
   hydrate(id: string, key: string): void | Promise<void>;
-  module(key: string): { storage: PluginStorage; [name: string]: unknown };
-  flush(key: string): void | Promise<void>;
+  module(
+    key: string,
+    options?: { depth?: number },
+  ): { storage: PluginStorage; [name: string]: unknown };
+  flush(
+    key: string,
+    beforeCommit?: (preview: StorageCommitPreview) => void,
+  ): StorageCommitReceipt | null | Promise<StorageCommitReceipt | null>;
   remove(key: string): void | Promise<void>;
+  getHostState?(key: string): JsonValue | undefined;
+  stageHostState?(
+    key: string,
+    value: JsonValue,
+    owner: string,
+    depth?: number,
+  ): void;
+  discardHostState?(key: string, owner: string): void;
   get?(key: string, storageKey: string): unknown;
   set?(key: string, storageKey: string, value: unknown): void | Promise<void>;
   setWebStorage?(
@@ -16,15 +65,27 @@ export interface StorageBindings {
   ): void | Promise<void>;
 }
 export interface HostBindings {
+  /** Refuse authored legacy bundles before adaptation (e.g. a V3 developer client). */
+  readonly v3Only?: boolean;
   storage?: StorageBindings;
-  modules?: Record<string, unknown>;
+  modules?: Record<string, unknown> | ModuleFactory;
   fetch?: typeof fetch;
   getUserAgent?: () => string;
   core?: CoreIdentity;
   warn?: (message: string) => void;
+  isPrivateSettingKey?: (key: string) => boolean;
+  onDeliveryReport?: (report: DeliveryReport) => void;
+  capabilities?: { readonly documentStartJavaScript?: boolean };
+  limits?: {
+    readonly drainTimeoutMs?: number;
+    readonly deliveryTimeoutMs?: number;
+    readonly deliveryBatches?: number;
+    readonly deliveryDepth?: number;
+  };
 }
 export interface LoadOptions {
   language?: string;
   languageDirectory?: string;
+  artifactId?: string;
 }
 export type RuntimeBindings = HostBindings & { storage: StorageBindings };

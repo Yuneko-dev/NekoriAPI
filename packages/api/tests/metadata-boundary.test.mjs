@@ -22,7 +22,8 @@ function metadata(overrides = {}) {
 }
 
 function assertFrozenData(value, privateObjects = []) {
-  assert.equal(Object.getPrototypeOf(value), Object.prototype);
+  const array = Array.isArray(value);
+  assert.equal(Object.getPrototypeOf(value), array ? Array.prototype : Object.prototype);
   assert.equal(Object.isFrozen(value), true);
   assert.equal(privateObjects.includes(value), false);
   for (const key of Reflect.ownKeys(value)) {
@@ -30,7 +31,7 @@ function assertFrozenData(value, privateObjects = []) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     assert.equal(descriptor.get, undefined);
     assert.equal(descriptor.set, undefined);
-    assert.equal(descriptor.enumerable, true);
+    assert.equal(descriptor.enumerable, !(array && key === 'length'));
     assert.equal(descriptor.writable, false);
     assert.equal(descriptor.configurable, false);
     if (descriptor.value !== null && typeof descriptor.value === 'object')
@@ -39,9 +40,10 @@ function assertFrozenData(value, privateObjects = []) {
   }
 }
 
-function assertMetadata(value, { lang = true, assets = false, privateObjects = [] } = {}) {
+function assertMetadata(value, { lang = true, assets = false, permissions = false, privateObjects = [] } = {}) {
   assert.deepEqual(Object.keys(value).sort(), [
     ...metadataKeys.filter(key => lang || key !== 'lang'), ...(assets ? ['assets'] : []),
+    ...(permissions ? ['hostPermissions'] : []),
   ].sort());
   assert.equal(value.apiVersion, 3);
   assertFrozenData(value, privateObjects);
@@ -340,7 +342,7 @@ test('authored V3 load/get/RPC metadata stay exact while the authored manifest v
   } });
   const source = await runtime.load('fixture', code);
   for (const snapshot of [source.metadata, runtime.get('fixture').metadata, await runtime.call('plugin.metadata', { id: 'fixture' }), await runtime.call('plugin.load', { id: 'fixture', code })]) {
-    assertMetadata(snapshot, { assets: true });
+    assertMetadata(snapshot, { assets: true, permissions: true });
     assert.deepEqual(Object.keys(snapshot.assets), ['icon', 'customJS', 'customCSS']);
     assert.deepEqual(snapshot.imageRequestInit, { method: 'POST', body: 'payload', headers: { Referer: 'https://example.org/raw', 'User-Agent': 'host agent' } });
   }
@@ -356,13 +358,20 @@ test('legacy metadata scalar validation also applies after load, while omitted l
   const source = await runtime.load('legacy', code, 'legacy', true, { language: 'English' });
   assertMetadata(source.metadata, { lang: false });
   const secret = { secret: 'raw' };
-  for (const key of ['id', 'name', 'version', 'lang', 'site']) {
+  // The adapter snapshots the address at load. Neither a changed property nor a
+  // subsequently throwing getter may be consulted to rebuild the host policy.
+  const initialSite = source.metadata.baseUrl;
+  Object.defineProperty(raw, 'site', { configurable: true, get() { throw new Error('site read twice'); } });
+  assert.equal((await runtime.call('plugin.metadata', { id: 'legacy' })).baseUrl, initialSite);
+  delete raw.site;
+  assert.equal((await runtime.call('plugin.metadata', { id: 'legacy' })).baseUrl, initialSite);
+  for (const key of ['id', 'name', 'version', 'lang']) {
     const original = raw[key];
     raw[key] = secret;
     await assert.rejects(runtime.call('plugin.metadata', { id: 'legacy' }), /string/);
     if (original === undefined) delete raw[key]; else raw[key] = original;
   }
-  for (const key of ['id', 'name', 'version', 'site']) {
+  for (const key of ['id', 'name', 'version']) {
     const original = raw[key];
     delete raw[key];
     await assert.rejects(runtime.call('plugin.metadata', { id: 'legacy' }), /string/);

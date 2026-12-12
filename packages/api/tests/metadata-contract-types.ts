@@ -3,7 +3,13 @@ import type {
   LoadedSource,
   RuntimeMetadata,
 } from '../src/index';
-import type { ImageRequestInit } from '../src/sdk';
+import type {
+  ChapterPayload,
+  CompiledHostPermissions,
+  ImageRequestInit,
+  Manifest,
+  PluginDefinition,
+} from '../src/sdk';
 
 declare const metadata: RuntimeMetadata;
 declare const source: LoadedSource;
@@ -36,6 +42,24 @@ const objectHeader: CanonicalImageRequestInit = {
 const extraField: CanonicalImageRequestInit = { headers: {}, site: 'legacy' };
 // @ts-expect-error LoadedSource functions are readonly, matching the frozen runtime handle.
 source.homepage = source.homepage;
+// @ts-expect-error Declared permissions are readonly data, not live author arrays.
+metadata.hostPermissions?.push('<all_urls>');
+// @ts-expect-error The declaration field belongs to the readonly metadata snapshot.
+metadata.hostPermissions = [];
+
+const fallbackManifest: Manifest = {
+  apiVersion: 3, id: 'source', name: 'Source', version: '3',
+  baseUrl: 'https://example.org', assets: { icon: 'icon.png' },
+};
+const emptyHomepage: PluginDefinition['renderHomepage'] = async () => [];
+const defaultOrigin: ChapterPayload = { origin: null };
+const compiled: CompiledHostPermissions = [
+  { scheme: 'https', host: 'example.org', subdomains: false, port: '443' },
+];
+// @ts-expect-error Canonical compiled rules are readonly.
+compiled[0].host = 'other.example';
+// @ts-expect-error The compiled snapshot is a readonly array.
+compiled.push({ scheme: '*', host: '*', subdomains: false, port: null });
 
 // Author-local request construction deliberately retains the broader SDK contract.
 const authorRequest: ImageRequestInit = {
@@ -52,4 +76,8 @@ void [
   objectHeader,
   extraField,
   authorRequest,
+  fallbackManifest,
+  emptyHomepage,
+  defaultOrigin,
+  compiled,
 ];

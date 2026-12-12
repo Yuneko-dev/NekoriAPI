@@ -28,6 +28,8 @@ export interface RuntimeMetadata {
   readonly defaultContentType: ContentType;
   readonly contentWarning: ContentWarning;
   readonly imageRequestInit: CanonicalImageRequestInit;
+  /** Declared patterns only; absence never fabricates a base-URL permission. */
+  readonly hostPermissions?: readonly string[];
   readonly assets?: {
     readonly icon: string;
     readonly customJS?: string;
@@ -61,6 +63,7 @@ export type LoadedSource = Readonly<{
     value: InputValue;
   }): Promise<unknown>;
   filterSuggestions(input: {
+    kind?: 'filter' | 'setting';
     filterKey: string;
     query: string;
     values?: Values;

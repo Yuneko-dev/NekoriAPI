@@ -9,7 +9,10 @@ export function evaluateSource(
   const requireModule = (name: string): unknown => {
     if (name === '@libs/storage') return bindings.storage.module(key);
     if (name === '@nekori/api/plugin' || name === '@nekori/plugin') return sdk;
-    const value = bindings.modules?.[name];
+    const value =
+      typeof bindings.modules === 'function'
+        ? undefined
+        : bindings.modules?.[name];
     if (value === undefined)
       (bindings.warn ?? console.warn)(
         `Plugin "${key}" tried to require unknown module "${name}"`,

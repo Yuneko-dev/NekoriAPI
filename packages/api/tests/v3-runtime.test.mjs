@@ -64,7 +64,7 @@ test('checkpoint policy and effective chapter type survive the native DTO bounda
   assert.equal(canonical.checkpointMessage, undefined);
 });
 
-test('async settings defaults, committed overrides, filters and URL resolver use the same effective snapshot', async () => {
+test('settings change immediately but V3 filters and links keep the loaded base until restart', async () => {
   const runtime = await load({ methods: `
     async getSettings({savedSettings}) { await Promise.resolve(); return [
       {type:'switch',key:'mirror',label:'Mirror',defaultValue:false},
@@ -76,26 +76,26 @@ test('async settings defaults, committed overrides, filters and URL resolver use
     async getFilters(ctx) { return [{type:'text',key:'title',label:ctx.baseUrl,defaultValue:'',autocomplete:true}]; },
     async resolveUrl({ctx,path,kind}) { return ctx.baseUrl+'|'+path+'|'+kind; },
   `, registration: `
-    events.handle(NekoriEvents.FilterInput, async ({key,query,values}) => [{label:key+query,value:query}]);
+    events.handle(NekoriEvents.FilterAutocomplete, async ({key,query,values}) => [{label:key+query,value:query}]);
   ` });
   const first = await call(runtime, 'search', { query: rawWork, page: 7 });
   const initial = JSON.parse(first.items[0].title);
   assert.deepEqual(initial.settings, { mirror: false, count: 0, term: '', session: false });
   await call(runtime, 'settingSet', { storageKey: 'mirror', value: true });
-  assert.equal((await runtime.get('fixture').resolveUrl({path:rawWork,kind:'work'})).url, 'https://mirror.example.org|' + rawWork + '|work');
+  assert.equal((await runtime.get('fixture').resolveUrl({path:rawWork,kind:'work'})).url, 'https://example.org|' + rawWork + '|work');
   const filters = await call(runtime, 'filters');
-  assert.equal(filters.definitions[0].label, 'https://mirror.example.org');
+  assert.equal(filters.definitions[0].label, 'https://example.org');
   const suggestions = await call(runtime, 'filterSuggestions', { filterKey: 'title', query: 'ab' });
   assert.deepEqual(suggestions.suggestions, [{ label: 'titleab', value: 'ab' }]);
   await assert.rejects(call(runtime, 'settingSet', { storageKey: 'count', value: 10 }), /value|range|maximum|max/i);
   await assert.rejects(call(runtime, 'settingSet', { storageKey: 'session', value: true }), /session|support|TODO/i);
 });
 
-test('unsupported origin and document-start requests fail explicitly', async () => {
-  for (const field of ["origin:'https://example.org'", "injectDocumentStartJavaScript:'window.init()'"]) {
+test('unauthorized origin and unsupported document-start requests fail explicitly', async () => {
+  for (const field of ["origin:'https://not-authorized.example'", "injectDocumentStartJavaScript:'window.init()'"]) {
     const runtime = await load({ methods: `async chapter(){return {state:'ready',html:'<p>body</p>',${field}};},` });
-    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
-    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
+    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /Host permission denied|does not support document-start/i);
+    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /Host permission denied|does not support document-start/i);
   }
 });
 

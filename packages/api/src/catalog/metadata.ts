@@ -96,6 +96,7 @@ function runtimeMetadata(
     baseUrl,
     ...policy,
     imageRequestInit: imageRequest(raw.imageRequestInit),
+    hostPermissions: raw.hostPermissions,
     ...(assets ? { assets } : {}),
   });
 }

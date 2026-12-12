@@ -17,9 +17,11 @@ export class LegacyPagination {
     payload: unknown,
     page: number,
     request: (page: number) => Promise<any[]>,
+    context = 'background',
   ): Promise<Page<Work>> {
     assertPageNumber(page);
-    const key = (number: number) => JSON.stringify([handler, payload, number]);
+    const key = (number: number) =>
+      JSON.stringify([context, handler, payload, number]);
     const read = async (number: number) => {
       const cached = this.cache.get(key(number));
       this.cache.delete(key(number));

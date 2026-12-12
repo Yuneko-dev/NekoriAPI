@@ -80,8 +80,9 @@ export enum InputType {
   Separator = 'separator',
 }
 export enum NekoriEvents {
+  Ready = 'ready',
   HomepageAction = 'homepage.action',
-  FilterInput = 'filter.input',
+  FilterAutocomplete = 'filter.input',
   SettingChange = 'setting.change',
   StorageChange = 'storage.change',
 }

@@ -102,13 +102,14 @@ export function content(value: ChapterResult): ChapterResult {
   const result = pick(value, [
     'state',
     'contentType',
-    'origin',
     'html',
     'noCache',
     'noPrefetch',
     'injectDocumentStartJavaScript',
     'message',
   ]);
+  const origin = value.origin;
+  if (origin !== undefined && origin !== null) result.origin = origin;
   validateChapterResult(result);
   return result;
 }

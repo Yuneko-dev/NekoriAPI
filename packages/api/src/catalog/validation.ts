@@ -1,6 +1,6 @@
 import { httpUrl, member, record, text } from '../schema/assertions';
 import { assertRelativeAssetPath } from '../schema/assets';
-import { validateHostPermission } from '../schema/manifest';
+import { snapshotHostPermissions } from '../schema/host-permissions';
 import {
   ContentType,
   ContentWarning,
@@ -49,17 +49,34 @@ export function policies(entry: Record<string, unknown>, legacy: boolean) {
 /** Strict authored catalog validation never supplies invented permissions or language. */
 function authored(entry: Record<string, unknown>): void {
   member(entry.lang, Object.values(PluginLanguage), 'plugin language');
-  if (!Array.isArray(entry.hostPermissions))
-    throw new Error('hostPermissions must be an array');
-  const permissions = new Set<string>();
-  for (const permission of entry.hostPermissions) {
-    validateHostPermission(permission);
-    if (permissions.has(permission as string))
-      throw new Error('Duplicate host permission');
-    permissions.add(permission as string);
-  }
+  snapshotHostPermissions(entry.hostPermissions);
   if (entry.outputTarget !== undefined)
     member(entry.outputTarget, Object.values(OutputTarget), 'output target');
+}
+
+/**
+ * Some old catalog builders emitted a setting key instead of the dynamic site's URL.
+ * Empty means unknown until the bundle is inspected, never the repository's origin.
+ * Only the normalized envelope may carry this sentinel back through the cache.
+ */
+function listingBaseUrl(
+  value: unknown,
+  legacy: boolean,
+  canonical: boolean,
+): string {
+  if (canonical && value === '') return '';
+  if (legacy) {
+    if (value == null) return '';
+    text(value, 'Catalog site');
+    try {
+      httpUrl(value, 'Catalog site');
+    } catch {
+      return '';
+    }
+  } else {
+    httpUrl(value, 'Catalog baseUrl');
+  }
+  return value;
 }
 
 export function catalogEntry(
@@ -74,8 +91,11 @@ export function catalogEntry(
   if (legacy) legacyVersion(value);
   else if (!canonical) authored(value);
   text(value.lang, 'Catalog language', true);
-  const baseUrl = legacy ? value.site : value.baseUrl;
-  httpUrl(baseUrl, 'Catalog baseUrl');
+  const baseUrl = listingBaseUrl(
+    legacy ? value.site : value.baseUrl,
+    legacy,
+    canonical,
+  );
   httpUrl(value.url, 'Catalog download URL');
   const input = legacy
     ? {

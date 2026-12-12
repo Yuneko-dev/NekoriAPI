@@ -8,32 +8,14 @@ import type { Manifest } from '../sdk/manifest-types';
 import type { PluginDefinition } from '../sdk/plugin-types';
 import { httpUrl, member, record, text } from './assertions';
 import { resolveAssetOutputPath } from './assets';
+import {
+  parseHostPermission,
+  snapshotHostPermissions,
+} from './host-permissions';
 
-/** Chrome-like HTTP(S) match-pattern syntax; this does not grant network permission. */
+/** HTTP(S) MV3 syntax only; authorization is a managed capability's responsibility. */
 export function validateHostPermission(value: unknown): void {
-  text(value, 'Host permission', true);
-  const match = /^(https?|\*):\/\/([^/]+)\/\*$/.exec(value);
-  if (!match) throw new Error('Invalid host permission match pattern');
-  const host = match[2];
-  if (host === '*') return;
-  const bare = host.startsWith('*.') ? host.slice(2) : host;
-  if (
-    !bare ||
-    bare.includes('*') ||
-    bare.length > 253 ||
-    !bare
-      .split('.')
-      .every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
-  )
-    throw new Error('Invalid host permission hostname');
-  const parsed = new URL(`https://${bare}`);
-  if (
-    parsed.port ||
-    parsed.username ||
-    parsed.password ||
-    parsed.hostname !== bare.toLowerCase()
-  )
-    throw new Error('Invalid host permission hostname');
+  parseHostPermission(value);
 }
 
 export function validateManifest(value: unknown): asserts value is Manifest {
@@ -74,15 +56,7 @@ export function validateManifest(value: unknown): asserts value is Manifest {
     );
   if (value.outputTarget !== undefined)
     member(value.outputTarget, Object.values(OutputTarget), 'output target');
-  if (!Array.isArray(value.hostPermissions))
-    throw new Error('hostPermissions must be an array');
-  const permissions = new Set<string>();
-  for (const permission of value.hostPermissions) {
-    validateHostPermission(permission);
-    if (permissions.has(permission))
-      throw new Error('Duplicate host permission');
-    permissions.add(permission);
-  }
+  snapshotHostPermissions(value.hostPermissions);
 }
 
 export function validatePluginDefinition(

@@ -1,6 +1,16 @@
 export * from './schema/assets';
 export * from './schema/content';
 export * from './schema/dates';
+export type {
+  CompiledHostPermissions,
+  HttpPermissionRule,
+} from './schema/host-permissions';
+export {
+  assertHostPermission,
+  compileHostPermissions,
+  matchesHostPermissions,
+  parseHostPermission,
+} from './schema/host-permissions';
 export * from './schema/manifest';
 export * from './schema/schema';
 export * from './schema/values';

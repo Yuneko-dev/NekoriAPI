@@ -124,16 +124,17 @@ export function validateSettings(
 }
 
 export function assertAutocompleteHandler(
-  schema: readonly FilterNode[],
+  schema: InputSchema,
   available: boolean,
+  kind: 'filter' | 'setting' = 'filter',
 ): void {
   if (
     !available &&
-    validateSchema(schema).some(
+    validateSchema(schema, kind).some(
       leaf => 'autocomplete' in leaf && leaf.autocomplete,
     )
   )
-    throw new Error('Autocomplete inputs require a FilterInput handler');
+    throw new Error('Autocomplete inputs require a FilterAutocomplete handler');
 }
 
 /** Validate a complete submitted snapshot, preserving false/zero/empty values. */

@@ -18,6 +18,11 @@ export const methods: readonly string[] = Object.freeze([
   ...operations.map(method => `plugin.${method}`),
   'host.capabilities',
   'host.documentStorageSet',
+  'host.sessionBegin',
+  'host.sessionEnd',
+  'host.activationCommit',
+  'host.settingsExport',
+  'host.settingsRestore',
   'pluginCatalog.normalize',
   'pluginCatalog.normalizeMetadata',
 ]);

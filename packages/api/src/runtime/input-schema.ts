@@ -24,12 +24,22 @@ export function filterValues(
   validateValues(nodes, merged);
   return resolveValues(nodes, merged);
 }
+export function suggestionValues(
+  nodes: readonly (FilterNode | import('../sdk').SettingNode)[],
+  values: unknown,
+  effective: Values,
+): Values {
+  if (values === undefined) return effective;
+  const merged = { ...effective, ...snapshotValues(values) };
+  validateValues(nodes, merged);
+  return snapshotValues(merged);
+}
 export async function filtersFor(
   plugin: { getFilters?: (ctx: Context) => unknown },
   ctx: Context,
   dispatcher: {
     hasRequest(
-      event: NekoriEvents.HomepageAction | NekoriEvents.FilterInput,
+      event: NekoriEvents.HomepageAction | NekoriEvents.FilterAutocomplete,
     ): boolean;
   },
 ): Promise<readonly FilterNode[]> {
@@ -41,10 +51,10 @@ export async function filtersFor(
         (node.type === InputType.Text || node.type === InputType.MultiText) &&
         node.autocomplete,
     ) &&
-    !dispatcher.hasRequest(NekoriEvents.FilterInput)
+    !dispatcher.hasRequest(NekoriEvents.FilterAutocomplete)
   )
     throw new Error(
-      'Autocomplete filters require a FilterInput request handler',
+      'Autocomplete filters require a FilterAutocomplete request handler',
     );
   return nodes as readonly FilterNode[];
 }

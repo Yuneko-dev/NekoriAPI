@@ -1,26 +1,29 @@
+import { record } from '../schema/assertions';
 import {
-  type ChapterResult,
-  ChapterState,
-  ContentType,
-  validateChapterResult,
-} from '../sdk';
+  assertHostPermission,
+  type CompiledHostPermissions,
+} from '../schema/host-permissions';
+import { type ChapterResult, ChapterState, ContentType } from '../sdk';
 import { content as canonicalContent } from './canonical-output';
+import type { HostBindings } from './types';
 
 /** Resolve every source format through the same canonical content and capability checks. */
 export function effectiveChapterContent(
   result: ChapterResult,
   fallback: ContentType,
+  permissions: CompiledHostPermissions,
+  capabilities?: HostBindings['capabilities'],
 ): ChapterResult {
-  validateChapterResult(result);
+  // Project first: validate and authorize the same detached snapshot (including getters).
+  record(result, 'Chapter result');
   result = canonicalContent(result);
-  if (result.origin !== undefined)
-    throw new Error(
-      'TODO: explicit chapter origin overrides require native host support',
-    );
-  if (result.injectDocumentStartJavaScript !== undefined)
-    throw new Error(
-      'TODO: document-start JavaScript requires native host support',
-    );
+  if (result.origin != null) assertHostPermission(permissions, result.origin);
+  if (
+    result.injectDocumentStartJavaScript !== undefined &&
+    capabilities?.documentStartJavaScript !== true
+  ) {
+    throw new Error('Host does not support document-start JavaScript');
+  }
   const html =
     result.html ??
     (result.state === ChapterState.Checkpoint && result.message !== undefined

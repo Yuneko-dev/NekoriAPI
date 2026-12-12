@@ -26,8 +26,11 @@ export interface Manifest {
   readonly assets: SourceAssets;
   readonly defaultContentType?: ContentType; // Omitted = Novel.
   readonly contentWarning?: ContentWarning; // Omitted = Unspecified, NOT Safe.
-  /** Requested Chrome-like HTTP(S) match patterns, e.g. https://*.example.org/* . */
-  readonly hostPermissions: readonly string[];
+  /**
+   * Extra HTTP(S) MV3 grants for cookies and explicit chapter origins, not ordinary fetch.
+   * Even [] or omission retains the valid declared and active resolved base origins.
+   */
+  readonly hostPermissions?: readonly string[];
   /** Reserved: js/hermes/all currently all build JS. HBC/dual output is TODO. */
   readonly outputTarget?: OutputTarget;
 }

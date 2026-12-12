@@ -68,8 +68,8 @@ export interface ChapterPage {
 }
 export interface ChapterPayload {
   readonly contentType?: ContentType;
-  /** Canonical exact HTTP(S) origin, NOT a resource base URL or permission grant. */
-  readonly origin?: string;
+  /** Exact HTTP(S) origin, NOT a grant. Null/omitted retains the default origin. */
+  readonly origin?: string | null;
   readonly html?: string; // Same HTML contract for novel, mixed, image AND video.
   readonly noCache?: boolean;
   readonly noPrefetch?: boolean;
@@ -87,7 +87,7 @@ export type ChapterResult = ChapterPayload &
       }
   );
 // Effective type: response -> chapter hint -> work hint -> manifest default -> Novel.
-// origin absent: retain the resolved chapter/work/site document-base fallback.
+// origin null/absent: retain the resolved chapter/work/site document-base fallback.
 // Explicit origin differing from the resolved base: authorized origin root + absolute
 // resources; NEVER concatenate the opaque path to fabricate a new document URL.
 // Script-only ready content needs document-start support; it is not an offline artifact.

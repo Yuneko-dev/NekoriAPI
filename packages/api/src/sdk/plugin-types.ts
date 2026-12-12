@@ -4,7 +4,6 @@ import type {
   Details,
   HomepageAction,
   HomepageEntry,
-  NonEmpty,
   Page,
   Work,
 } from './content-types';
@@ -29,12 +28,13 @@ import type {
 import type { Manifest } from './manifest-types';
 export interface PluginDefinition extends Manifest {
   readonly imageRequestInit?: ImageRequestInit; // LNReader-compatible defaults incl UA.
-  renderHomepage(ctx: Context): Awaitable<NonEmpty<HomepageEntry>>;
+  renderHomepage(ctx: Context): Awaitable<readonly HomepageEntry[]>;
   getFilters?(ctx: Context): Awaitable<readonly FilterNode[]>;
   getSettings?(
     ctx: SettingsDefinitionContext,
   ): Awaitable<readonly SettingNode[]>;
   resolveBaseUrl?(input: ResolveBaseUrlInput): Awaitable<string>;
+  /** Filter-only search has query ''. Plain keyword search receives an empty filters object. */
   search?(
     input: Operation<{ query: string; page: number; filters: Values }>,
   ): Awaitable<Page<Work>>;
@@ -61,8 +61,13 @@ export interface RequestMap {
     }>;
     output: Page<Work>;
   };
-  [NekoriEvents.FilterInput]: {
-    input: Operation<{ key: string; query: string; values: Values }>;
+  [NekoriEvents.FilterAutocomplete]: {
+    input: Operation<{
+      kind?: 'filter' | 'setting';
+      key: string;
+      query: string;
+      values: Values;
+    }>;
     output: readonly Option[];
   };
 }
@@ -76,6 +81,7 @@ export interface Change<T> {
   readonly cause: ChangeCause;
 }
 export interface BroadcastMap {
+  [NekoriEvents.Ready]: { readonly ctx: Context };
   [NekoriEvents.SettingChange]: Operation<Change<InputValue>>;
   [NekoriEvents.StorageChange]: Operation<Change<JsonValue>>;
 }

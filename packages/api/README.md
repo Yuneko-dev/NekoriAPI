@@ -48,6 +48,12 @@ V3 automatic language resolution. An explicit authored language takes precedence
   `filterSuggestions({filterKey,query,values?})`.
 - `resolveUrl({path,kind:'work'|'chapter'})` returning `{url}`.
 
+Use `search({query: '', page, filters})` for filter-only submissions. Keyword searches may
+include the same filters. When filters are omitted, the authored search receives `{}` and does
+not resolve the filter schema. Explicit submissions receive validated values with defaults filled
+in. Homepage cards are independent actions. The legacy adapter maps filter-only submissions to
+`popularNovels` and preserves the old two-argument keyword search.
+
 Handles keep runtime keys private. A handle becomes unusable after removal or replacement.
 `metadata` records the initial snapshot; `runtime.call('plugin.metadata',{id,key?})` resolves current
 settings and base URL again. There is no public raw plugin, evaluator, legacy DTO alias or direct
@@ -157,6 +163,11 @@ Build as CommonJS, keeping `@nekori/api/plugin` external so the evaluator suppli
 Authored V3 validators remain strict. The legacy adapter privately retains historical receivers,
 getters, optional-module warning/undefined behavior, storage keys and omitted default-filter identity.
 Methods/getters use the original receiver, including private fields; no surrogate receiver is public.
+A legacy bundle can declare an own boolean `supportsLatest: false` to omit the Latest action.
+Without that explicit declaration, legacy bundles retain the historical Latest action. The adapter
+does not inspect code or infer support from an ID or version. Authored V3 bundles declare their own
+homepage actions.
+
 Legacy short browse/search pages probe the next page to produce canonical boolean pagination.
 Full pages (20+) return true, empty pages false; probe failure is conservative and cancellation
 propagates. Exact handler/payload/page probe cache entries expire after sixty seconds, bounded to five.

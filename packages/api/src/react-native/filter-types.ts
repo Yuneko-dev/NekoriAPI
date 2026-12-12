@@ -75,8 +75,6 @@ export type FilterToValues<
       >;
     };
 
-export type AnyFilterValue = ValueOfFilter<FilterTypes>;
-
 type FilterValueCheckMap = {
   [K in FilterTypes]: (v: unknown) => v is ValueOfFilter<K>;
 };

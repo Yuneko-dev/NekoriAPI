@@ -10,6 +10,11 @@ import NodeCrypto from 'react-native-quick-crypto';
 import { decode, encode } from 'urlencode';
 
 import { isUrlAbsolute } from '../legacy/is-absolute-url';
+import {
+  type CookieCapabilityBindings,
+  createCookiePolicyFacade,
+} from '../runtime/cookie-policy';
+import type { ModuleCapabilities } from '../runtime/types';
 import { WorkStatus } from '../sdk';
 import { defaultCover } from './constants';
 import { createFetchHelpers } from './create-fetch';
@@ -46,23 +51,14 @@ const PluginContentType = {
   MIXED: 'mixed',
 };
 const PluginContentWarning = { UNSPECIFIED: 0, SAFE: 1, MIXED: 2, NSFW: 3 };
-export interface ModuleBindings {
+export interface ModuleBindings
+  extends Omit<ModuleCapabilities, 'createCookies'> {
   getUserAgent(): string;
-  cookies: {
-    set: unknown;
-    get: unknown;
-    setFromResponse: unknown;
-    flush: unknown;
-    removeSessionCookies: unknown;
-  };
-  fetch?: typeof fetch;
+  cookies: CookieCapabilityBindings;
 }
 /** Shared module surface for the pinned RN/Hermes host; native capabilities are injected. */
-export function createReactNativeModules({
-  getUserAgent,
-  cookies: CookieManager,
-  fetch: fetchDelegate = globalThis.fetch,
-}: ModuleBindings) {
+export function createReactNativeModules(bindings: ModuleBindings) {
+  const { getUserAgent, cookies, fetch: fetchDelegate } = bindings;
   const { fetchApi, fetchText, fetchProto } = createFetchHelpers(
     getUserAgent,
     fetchDelegate,
@@ -113,13 +109,7 @@ export function createReactNativeModules({
       decodeHtmlEntities,
       getUserAgent,
     },
-    '@nekori/cookie': {
-      set: CookieManager.set,
-      get: CookieManager.get,
-      setFromResponse: CookieManager.setFromResponse,
-      flush: CookieManager.flush,
-      removeSessionCookies: CookieManager.removeSessionCookies,
-    },
+    '@nekori/cookie': createCookiePolicyFacade(cookies, bindings),
     '@nekori/pluginMetadata': {
       ContentType: PluginContentType,
       ContentWarning: PluginContentWarning,

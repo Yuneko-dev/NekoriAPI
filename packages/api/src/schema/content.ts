@@ -12,11 +12,11 @@ export {
 export function validateHomepage(
   value: unknown,
 ): asserts value is readonly HomepageEntry[] {
-  if (!Array.isArray(value) || !value.length)
-    throw new Error('Homepage must contain at least one entry');
+  if (!Array.isArray(value)) throw new Error('Homepage must be an array');
   const entries = value as readonly HomepageEntry[];
   const seen = new Set<string>();
-  for (const entry of entries) {
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
     record(entry, 'Homepage entry');
     if (entry.type === HomepageType.Custom) {
       text(entry.title, 'Homepage title', true);
@@ -86,10 +86,21 @@ export function validateChapterResult(
   for (const fieldValue of [result.noCache, result.noPrefetch])
     if (fieldValue !== undefined && typeof fieldValue !== 'boolean')
       throw new Error('Invalid chapter policy');
-  if (result.origin !== undefined) {
-    const url = new URL(result.origin);
-    if (!/^https?:$/.test(url.protocol) || url.origin !== result.origin)
+  const origin = result.origin;
+  if (origin !== undefined && origin !== null) {
+    try {
+      if (typeof origin !== 'string') throw new Error();
+      const url = new URL(origin);
+      if (
+        !/^https?:$/.test(url.protocol) ||
+        url.username ||
+        url.password ||
+        url.origin !== origin
+      )
+        throw new Error();
+    } catch {
       throw new Error('Expected a canonical exact HTTP(S) origin');
+    }
   }
   if (result.state === ChapterState.Checkpoint) {
     if (

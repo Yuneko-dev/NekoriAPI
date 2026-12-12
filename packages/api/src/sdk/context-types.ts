@@ -38,7 +38,7 @@ export interface OperationLifetime {
 }
 export interface Context extends OperationLifetime {
   readonly core: CoreIdentity;
-  readonly baseUrl: string; // Effective URL pinned for THIS operation.
+  readonly baseUrl: string; // V3 address pinned from successful load until replacement or restart.
   readonly settings: Values; // Effective immutable snapshot, not a live getter.
   readonly fetch: typeof fetch; // RN fetch supplied by the SAME core, not Electron fetch.
   readonly storage: PluginStorage;

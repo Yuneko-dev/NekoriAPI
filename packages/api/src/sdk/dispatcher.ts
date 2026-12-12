@@ -9,6 +9,9 @@ export function createPluginDispatcher(plugin: OperationSource) {
   const registry = registries.get(plugin);
   if (!registry) throw new Error('Unknown plugin instance');
   return {
+    hasObservers(event: keyof BroadcastMap): boolean {
+      return (registry.broadcasts.get(event)?.length ?? 0) > 0;
+    },
     hasRequest(event: keyof RequestMap): boolean {
       return registry.requests.has(event);
     },
@@ -18,7 +21,7 @@ export function createPluginDispatcher(plugin: OperationSource) {
     ): Promise<RequestMap[K]['output']> {
       if (
         event !== NekoriEvents.HomepageAction &&
-        event !== NekoriEvents.FilterInput
+        event !== NekoriEvents.FilterAutocomplete
       )
         throw new Error('Not a request event');
       const handler = registry.requests.get(event);
@@ -39,6 +42,7 @@ export function createPluginDispatcher(plugin: OperationSource) {
     },
     async emit<K extends keyof BroadcastMap>(event: K, input: BroadcastMap[K]) {
       if (
+        event !== NekoriEvents.Ready &&
         event !== NekoriEvents.SettingChange &&
         event !== NekoriEvents.StorageChange
       )

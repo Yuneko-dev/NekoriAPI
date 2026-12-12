@@ -8,74 +8,105 @@ import {
   snapshotValues,
   validateSettings,
 } from '../sdk';
-import type { RuntimeBindings } from './types';
+import type {
+  PreparedSession,
+  SettingsSnapshot,
+  SettingsState,
+} from './settings-state';
+import type { RuntimeBindings, RuntimeCallOptions } from './types';
+export { V3_SETTINGS_KEY } from './settings-state';
 
-export const V3_SETTINGS_KEY = '__nekori_api_v3_settings';
+export interface OperationOptions extends RuntimeCallOptions {
+  readonly state: SettingsState;
+  readonly snapshot: SettingsSnapshot;
+  readonly declaredPermissions?: readonly string[];
+  /** V3 resolves once during load; settings remain fresh for each call. */
+  readonly resolvedBaseUrl?: string;
+  readonly depth?: number;
+  readonly timeoutMs?: number;
+  readonly deliverySchema?: readonly SettingNode[];
+  assertActive(): void;
+  setting?(value: PreparedSession): void;
+  context?(ctx: Context, schema: readonly SettingNode[]): void;
+}
+const identities = new WeakMap<Context, string>();
+const contextChecks = new WeakMap<Context, () => void>();
+export function contextIdentity(ctx: Context): string {
+  return identities.get(ctx) ?? 'unbound';
+}
+export function assertContextCurrent(ctx: Context) {
+  contextChecks.get(ctx)?.();
+}
 
+/** Ordinary fetch is cancellation-bound, not restricted by cookie/reader host permissions. */
 export async function runOperation<T>(
   plugin: OperationSource,
   key: string,
   bindings: RuntimeBindings,
   operation: (ctx: Context, schema: readonly SettingNode[]) => T | Promise<T>,
-  legacy = false,
+  legacy: boolean,
+  options: OperationOptions,
 ): Promise<T> {
-  const scope = createOperationScope();
+  const scope = createOperationScope({
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+  });
+  const active = () => {
+    options.assertActive();
+    if (scope.signal.aborted) throw new Error('Source operation was cancelled');
+  };
   try {
     return await scope.run(async () => {
-      const storage = bindings.storage.module(key).storage;
-      const saved: Record<string, any> = Object.create(null);
-      // Authored settings never borrow unrelated plugin storage keys.
-      const overrides = legacy ? undefined : storage.get(V3_SETTINGS_KEY);
-      if (
-        overrides &&
-        typeof overrides === 'object' &&
-        !Array.isArray(overrides)
-      ) {
-        for (const [name, value] of Object.entries(overrides)) {
-          try {
-            const valid = snapshotValues({ [name]: value });
-            Object.defineProperty(saved, name, {
-              value: valid[name],
-              enumerable: true,
-            });
-          } catch {
-            /* Invalid saved overrides fall back to defaults without mutating storage. */
-          }
-        }
-      }
+      active();
+      const storage = bindings.storage.module(key, {
+        depth: options.depth,
+      }).storage;
       const fetcher = bindings.fetch ?? globalThis.fetch;
-      if (!fetcher)
-        throw new Error('This host must bind a standard fetch implementation');
+      if (!fetcher) throw new Error('Host must supply standard fetch');
       const definition = scope.bindSettingsContext({
         defaultBaseUrl: plugin.baseUrl,
-        savedSettings: snapshotValues(saved),
+        savedSettings: options.state.saved(options.snapshot),
         fetch: fetcher,
         storage,
       });
-      const schema = cloneJsonValue(
-        (await plugin.getSettings?.(definition)) ?? [],
-      );
+      const schema =
+        options.deliverySchema ??
+        (cloneJsonValue(
+          (await plugin.getSettings?.(definition)) ?? [],
+        ) as unknown as readonly SettingNode[]);
       validateSettings(schema);
-      if (legacy)
+      active();
+      options.state.rememberSchema(schema, options.snapshot);
+      let settings = options.state.values(schema, options.snapshot);
+      if (legacy) {
+        const saved: Record<string, unknown> = Object.create(null);
         for (const leaf of flattenSettings(schema)) {
           const value = storage.get(leaf.key);
-          if (value !== undefined) saved[leaf.key] = value;
+          if (value !== undefined)
+            Object.defineProperty(saved, leaf.key, { value, enumerable: true });
         }
-      // Unsupported lifetimes read defaults only; they never borrow persistent entries.
-      const persistent = Object.assign(Object.create(null), saved);
-      const leaves = flattenSettings(schema);
-      for (const leaf of leaves)
-        if (leaf.persistence && leaf.persistence !== 'persistent')
-          delete persistent[leaf.key];
-      const settings = resolveValues(schema, persistent);
+        settings = resolveValues(schema, saved);
+      }
       const baseUrl =
+        options.resolvedBaseUrl ??
         (await plugin.resolveBaseUrl?.({
           defaultUrl: plugin.baseUrl,
           settings,
           signal: scope.signal,
-        })) ?? plugin.baseUrl;
-      if (!legacy && !['https:', 'http:'].includes(new URL(baseUrl).protocol))
-        throw new Error('resolveBaseUrl must return an HTTP(S) URL');
+        })) ??
+        plugin.baseUrl;
+      active();
+      if (!legacy) {
+        const url = new URL(baseUrl);
+        if (
+          !['https:', 'http:'].includes(url.protocol) ||
+          url.username ||
+          url.password
+        )
+          throw new Error(
+            'resolveBaseUrl must return a credential-free HTTP(S) URL',
+          );
+      }
       const ctx = scope.bindContext({
         core: bindings.core ?? {
           version: '3',
@@ -84,11 +115,19 @@ export async function runOperation<T>(
           sdkFingerprint: '@nekori/api',
         },
         baseUrl,
-        settings,
+        settings: snapshotValues(settings),
         fetch: fetcher,
         storage,
       });
-      return operation(ctx, schema);
+      identities.set(ctx, options.snapshot.cacheKey);
+      contextChecks.set(ctx, () => {
+        active();
+        options.state.assertCurrent(options.snapshot);
+      });
+      options.context?.(ctx, schema);
+      const result = await operation(ctx, schema);
+      active();
+      return result;
     });
   } finally {
     scope.dispose();

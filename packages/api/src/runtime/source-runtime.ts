@@ -1,12 +1,18 @@
 import type { LegacyCompatibility } from '../adapters/legacy-adapter';
-import { flattenSettings, runOperation } from '../runtime/operation-context';
+import {
+  flattenSettings,
+  type OperationOptions,
+  runOperation,
+} from '../runtime/operation-context';
 import type {
   LegacyPlugin,
   LoadOptions,
   RuntimeBindings,
 } from '../runtime/types';
+import { compileRequestPolicy } from '../schema/host-permissions';
 import {
   assertPageNumber,
+  cloneJsonValue,
   type Context,
   createPluginDispatcher,
   HomepageType,
@@ -18,7 +24,7 @@ import {
   validateWorkPage,
 } from '../sdk';
 import * as canonical from './canonical-output';
-import { filtersFor, filterValues } from './input-schema';
+import { filtersFor, filterValues, suggestionValues } from './input-schema';
 import { freezeMetadata } from './loaded-source';
 import { SourceContent } from './source-content';
 import { v3Metadata } from './source-metadata';
@@ -46,14 +52,25 @@ export class SourceRuntime {
     this.content = new SourceContent(this.plugin);
   }
 
-  async metadata(): Promise<import('./loaded-source').RuntimeMetadata> {
+  get declaredBaseUrl(): string {
+    return this.identity.baseUrl;
+  }
+
+  async metadata(
+    options: OperationOptions,
+  ): Promise<import('./loaded-source').RuntimeMetadata> {
     return (await this.call(
       'metadata',
       {},
+      options,
     )) as import('./loaded-source').RuntimeMetadata;
   }
 
-  async call(method: string, args: any): Promise<unknown> {
+  async call(
+    method: string,
+    args: any,
+    options: OperationOptions,
+  ): Promise<unknown> {
     return runOperation(
       this.plugin,
       this.key,
@@ -80,41 +97,115 @@ export class SourceRuntime {
             };
           }
           case 'settingSet':
-            return this.compatibility
-              ? this.compatibility.saveSetting(args.storageKey, args.value)
-              : saveSetting(ctx, settingsSchema, args);
+            if (this.compatibility)
+              return this.compatibility.saveSetting(
+                args.storageKey,
+                args.value,
+              );
+            {
+              const prepared = saveSetting(
+                options.state,
+                settingsSchema,
+                options.snapshot,
+                args,
+                options.depth,
+              );
+              if (prepared) options.setting?.(prepared);
+              return null;
+            }
+          case 'settingsExport': {
+            if (typeof args.includePrivatePreferences !== 'boolean')
+              throw new Error('Backup privacy option must be boolean');
+            const raw = this.compatibility
+              ? Object.fromEntries(
+                  flattenSettings(settingsSchema).flatMap(leaf => {
+                    const value = ctx.storage.get(leaf.key);
+                    return value === undefined ? [] : [[leaf.key, value]];
+                  }),
+                )
+              : undefined;
+            return options.state.export(
+              settingsSchema,
+              args.includePrivatePreferences,
+              this.bindings.isPrivateSettingKey ??
+                (key => key.startsWith('__PRIVATE_')),
+              raw as any,
+            );
+          }
+          case 'settingsRestore':
+            options.state.restore(
+              settingsSchema,
+              args.snapshot,
+              this.compatibility
+                ? (key, value) => {
+                    ctx.storage.set(key, cloneJsonValue(value));
+                  }
+                : undefined,
+            );
+            return null;
+          case 'capabilities':
+            return {
+              documentStorage: this.compatibility?.documentStorage === true,
+              requestPolicy: this.requestPolicy(
+                ctx.baseUrl,
+                options.declaredPermissions,
+              ),
+            };
           case 'homepageAction':
             return this.browse(ctx, args);
           case 'search': {
             if (!this.plugin.search)
               throw new Error('Plugin does not implement search');
-            const schema = await filtersFor(this.plugin, ctx, this.dispatcher);
             assertPageNumber(args.page);
+            // Plain keyword searches must not activate advanced search defaults.
+            const filters =
+              args.filters === undefined
+                ? Object.freeze({})
+                : filterValues(
+                    await filtersFor(this.plugin, ctx, this.dispatcher),
+                    args.filters,
+                  );
             const value = await this.plugin.search({
               ctx,
               query: args.query,
               page: args.page,
-              filters: filterValues(schema, args.filters),
+              filters,
             });
             validateWorkPage(args.page, value);
             const result = canonical.workPage(value, args.page);
-            this.content.rememberWorks(result.items);
+            this.content.rememberWorks(ctx, result.items);
             return result;
           }
           case 'filterSuggestions': {
-            const schema = await filtersFor(this.plugin, ctx, this.dispatcher);
+            const kind = args.kind ?? 'filter';
+            if (kind !== 'filter' && kind !== 'setting')
+              throw new Error('Unknown input schema kind');
+            const schema =
+              kind === 'setting'
+                ? settingsSchema
+                : await filtersFor(this.plugin, ctx, this.dispatcher);
             const leaf = flattenSettings(schema).find(
               node => node.key === args.filterKey,
             );
-            if (!leaf?.autocomplete && !this.compatibility)
+            if (
+              !leaf?.autocomplete &&
+              (kind === 'setting' || !this.compatibility)
+            )
               throw new Error('Filter does not declare autocomplete');
             const suggestions = await this.dispatcher.request(
-              NekoriEvents.FilterInput,
+              NekoriEvents.FilterAutocomplete,
               {
                 ctx,
+                kind,
                 key: args.filterKey,
                 query: args.query,
-                values: filterValues(schema, args.values),
+                values:
+                  kind === 'setting'
+                    ? suggestionValues(schema, args.values, ctx.settings)
+                    : filterValues(
+                        schema as import('../sdk').FilterNode[],
+                        args.values,
+                      ),
               },
             );
             return { suggestions: canonical.options(suggestions) };
@@ -124,7 +215,15 @@ export class SourceRuntime {
           case 'getChapterPage':
             return this.content.page(ctx, args.path, args.page);
           case 'chapter':
-            return this.content.chapter(ctx, args.path, args.work);
+            return this.content.chapter(
+              ctx,
+              args.path,
+              args.work,
+              this.requestPolicy(ctx.baseUrl, options.declaredPermissions)
+                .rules,
+              args.contentHints,
+              this.bindings.capabilities,
+            );
           case 'resolveUrl':
             return this.content.resolveUrl(ctx, args.path, args.kind);
           default:
@@ -132,6 +231,28 @@ export class SourceRuntime {
         }
       },
       !!this.compatibility,
+      options,
+    );
+  }
+
+  private requestPolicy(baseUrl: string, permissions?: readonly string[]) {
+    return compileRequestPolicy(permissions, this.declaredBaseUrl, baseUrl);
+  }
+  hasObservers(event: keyof import('../sdk/plugin-types').BroadcastMap) {
+    return this.dispatcher.hasObservers(event);
+  }
+  async emit(
+    event: keyof import('../sdk/plugin-types').BroadcastMap,
+    change: any,
+    options: OperationOptions,
+  ) {
+    return runOperation(
+      this.plugin,
+      this.key,
+      this.bindings,
+      ctx => this.dispatcher.emit(event, Object.freeze({ ...change, ctx })),
+      !!this.compatibility,
+      options,
     );
   }
 
@@ -159,7 +280,7 @@ export class SourceRuntime {
         : {}),
     });
     const result = canonical.workPage(value, args.page);
-    this.content.rememberWorks(result.items);
+    this.content.rememberWorks(ctx, result.items);
     return result;
   }
 }

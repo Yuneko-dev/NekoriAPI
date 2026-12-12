@@ -1,8 +1,10 @@
+import type { CompiledHostPermissions } from '../schema/host-permissions';
 import {
   assertPageNumber,
   type Chapter,
   type ChapterPage,
   type ChapterResult,
+  cloneJsonValue,
   ContentType,
   type Context,
   type Details,
@@ -13,6 +15,7 @@ import {
 } from '../sdk';
 import * as canonical from './canonical-output';
 import { effectiveChapterContent } from './chapter-content';
+import { assertContextCurrent, contextIdentity } from './operation-context';
 
 /** Exact work/chapter hints never borrow state from an unrelated source or document. */
 export class SourceContent {
@@ -22,8 +25,13 @@ export class SourceContent {
     Map<string, ContentType | undefined>
   >();
   constructor(private readonly plugin: OperationSource) {}
-  rememberWorks(works: readonly Work[]) {
-    for (const work of works) this.touch(work.path, work.contentType);
+  private key(ctx: Context, work: string) {
+    return JSON.stringify([contextIdentity(ctx), work]);
+  }
+  rememberWorks(ctx: Context, works: readonly Work[]) {
+    assertContextCurrent(ctx);
+    for (const work of works)
+      this.touch(this.key(ctx, work.path), work.contentType);
   }
   private touch(work: string, type = this.works.get(work)) {
     this.works.delete(work);
@@ -45,9 +53,10 @@ export class SourceContent {
     const value = await this.plugin.details({ ctx, path });
     validateDetails(value, typeof this.plugin.getChapterPage === 'function');
     const result = canonical.details(value);
-    this.touch(path, result.contentType);
-    this.chapters.delete(path);
-    this.rememberChapters(path, result.chapters);
+    assertContextCurrent(ctx);
+    this.touch(this.key(ctx, path), result.contentType);
+    this.chapters.delete(this.key(ctx, path));
+    this.rememberChapters(this.key(ctx, path), result.chapters);
     return result;
   }
   async page(ctx: Context, path: string, page: number): Promise<ChapterPage> {
@@ -57,24 +66,52 @@ export class SourceContent {
     const value = await this.plugin.getChapterPage({ ctx, path, page });
     validateChapterPage(value);
     const result = canonical.chapterPage(value);
-    this.rememberChapters(path, result.chapters);
+    assertContextCurrent(ctx);
+    this.rememberChapters(this.key(ctx, path), result.chapters);
     return result;
   }
   async chapter(
     ctx: Context,
     path: string,
     work: string,
+    permissions: CompiledHostPermissions,
+    hints?: unknown,
+    capabilities?: { readonly documentStartJavaScript?: boolean },
   ): Promise<ChapterResult> {
     if (typeof work !== 'string')
       throw new Error('Chapter requires the raw work path');
+    const supplied =
+      hints === undefined
+        ? undefined
+        : (cloneJsonValue(hints, true) as {
+            workContentType?: ContentType;
+            chapterContentType?: ContentType;
+          });
+    if (supplied !== undefined) {
+      if (
+        !supplied ||
+        typeof supplied !== 'object' ||
+        Array.isArray(supplied) ||
+        Object.keys(supplied).some(
+          key => key !== 'workContentType' && key !== 'chapterContentType',
+        )
+      )
+        throw new Error('Invalid chapter content hints');
+      for (const hint of Object.values(supplied))
+        if (!Object.values(ContentType).includes(hint as ContentType))
+          throw new Error('Invalid chapter content hint');
+    }
     const value = await this.plugin.chapter({ ctx, path, work });
-    this.touch(work);
+    assertContextCurrent(ctx);
+    const cacheWork = this.key(ctx, work);
+    this.touch(cacheWork);
     const fallback =
-      this.chapters.get(work)?.get(path) ??
-      this.works.get(work) ??
+      (supplied === undefined
+        ? this.chapters.get(cacheWork)?.get(path) ?? this.works.get(cacheWork)
+        : supplied.chapterContentType ?? supplied.workContentType) ??
       this.plugin.defaultContentType ??
       ContentType.Novel;
-    return effectiveChapterContent(value, fallback);
+    return effectiveChapterContent(value, fallback, permissions, capabilities);
   }
   async resolveUrl(ctx: Context, path: string, kind: 'work' | 'chapter') {
     if (kind !== 'work' && kind !== 'chapter')

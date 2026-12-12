@@ -30,12 +30,17 @@ test('canonical setting/filter envelopes preserve every definition and effective
   await runtime.call('plugin.settingSet', { id: 'fixture', storageKey: 'mirror', value: true });
   assert.equal((await runtime.call('plugin.settings', { id: 'fixture' })).values.mirror, true);
   for (const [storageKey, value] of [['session', true], ['edition', 'new']]) {
-    await assert.rejects(runtime.call('plugin.settingSet', { id: 'fixture', storageKey, value }), /TODO|lifecycle/);
+    await assert.rejects(runtime.call('plugin.settingSet', { id: 'fixture', storageKey, value }), /workflow|accepted artifact/);
   }
 });
 
 test('invalid persisted overrides stay raw while settings DTO and effective context consistently use defaults', async () => {
   const storage = createMemoryStorage();
+  const raw = { mirror: 'false', edition: 'removed-option', session: true, obsolete: 'keep' };
+  await storage.hydrate('fixture', 'seed');
+  storage.module('seed').storage.set(V3_SETTINGS_KEY, raw);
+  await storage.flush('seed');
+  await storage.remove('seed');
   const runtime = init({ storage });
   await runtime.load('fixture', v3Source({ methods: `
     async getSettings(){return [
@@ -45,8 +50,6 @@ test('invalid persisted overrides stay raw while settings DTO and effective cont
     ];},
     async resolveBaseUrl({settings,defaultUrl}){return settings.mirror?'https://mirror.example.org':defaultUrl;},
   ` }));
-  const raw = { mirror: 'false', edition: 'removed-option', session: true, obsolete: 'keep' };
-  storage.module('fixture').storage.set(V3_SETTINGS_KEY, raw);
   const dto = await runtime.call('plugin.settings', { id: 'fixture' });
   assert.equal(dto.values.mirror, false);
   assert.equal(dto.values.edition, 'current');
@@ -59,6 +62,7 @@ test('invalid persisted overrides stay raw while settings DTO and effective cont
   assert.deepEqual(storage.module('fixture').storage.get(V3_SETTINGS_KEY), raw);
   await runtime.call('plugin.settingSet', { id: 'fixture', storageKey: 'mirror', value: true });
   assert.equal((await runtime.call('plugin.settings', { id: 'fixture' })).values.mirror, true);
-  assert.equal((await runtime.call('plugin.metadata', { id: 'fixture' })).baseUrl, 'https://mirror.example.org');
-  assert.deepEqual(storage.module('fixture').storage.get(V3_SETTINGS_KEY), { ...raw, mirror: true });
+  assert.equal((await runtime.call('plugin.metadata', { id: 'fixture' })).baseUrl, 'https://example.org');
+  assert.deepEqual(storage.module('fixture').storage.get(V3_SETTINGS_KEY), raw);
+  assert.deepEqual(storage.getHostState('fixture').persistent, { ...raw, mirror: true });
 });

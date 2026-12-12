@@ -40,7 +40,7 @@ export function definePlugin(
       if (sealed) throw new Error('Plugin registration is sealed');
       if (
         event !== NekoriEvents.HomepageAction &&
-        event !== NekoriEvents.FilterInput
+        event !== NekoriEvents.FilterAutocomplete
       )
         throw new Error('Use .on for broadcasts');
       if (registry.requests.has(event))
@@ -53,6 +53,7 @@ export function definePlugin(
     on(event, listener) {
       if (sealed) throw new Error('Plugin registration is sealed');
       if (
+        event !== NekoriEvents.Ready &&
         event !== NekoriEvents.SettingChange &&
         event !== NekoriEvents.StorageChange
       )
@@ -114,7 +115,7 @@ export function definePlugin(
               validateFilters(nodes);
               assertAutocompleteHandler(
                 nodes,
-                registry.requests.has(NekoriEvents.FilterInput),
+                registry.requests.has(NekoriEvents.FilterAutocomplete),
               );
               return nodes;
             },
@@ -128,6 +129,11 @@ export function definePlugin(
             async function (this: SourcePlugin, ctx) {
               const nodes = await definition.getSettings!.call(this, ctx);
               validateSettings(nodes);
+              assertAutocompleteHandler(
+                nodes,
+                registry.requests.has(NekoriEvents.FilterAutocomplete),
+                'setting',
+              );
               return nodes;
             },
             (ctx: SettingsDefinitionContext) => ctx.signal,

@@ -1,33 +1,16 @@
-import { flattenSettings, V3_SETTINGS_KEY } from '../runtime/operation-context';
-import {
-  cloneJsonValue,
-  type Context,
-  resolveValues,
-  type SettingNode,
-  validateFieldValue,
-} from '../sdk';
+import type { SettingNode } from '../sdk';
+import type {
+  PreparedSession,
+  SettingsSnapshot,
+  SettingsState,
+} from './settings-state';
 
 export function saveSetting(
-  ctx: Context,
+  state: SettingsState,
   schema: readonly SettingNode[],
+  snapshot: SettingsSnapshot,
   args: any,
-) {
-  const leaf = flattenSettings(schema).find(
-    node => node.key === args.storageKey,
-  );
-  if (!leaf) throw new Error(`Unknown setting: ${args.storageKey}`);
-  if (leaf.persistence && leaf.persistence !== 'persistent')
-    throw new Error(
-      `TODO: ${leaf.persistence} setting writes require native lifecycle support`,
-    );
-  validateFieldValue(leaf, args.value);
-  const resolved = resolveValues([leaf], { [leaf.key]: args.value });
-  const saved = ctx.storage.get(V3_SETTINGS_KEY);
-  const overrides =
-    saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-  ctx.storage.set(
-    V3_SETTINGS_KEY,
-    cloneJsonValue({ ...overrides, [leaf.key]: resolved[leaf.key] }),
-  );
-  return null;
+  depth = 0,
+): PreparedSession | undefined {
+  return state.prepare(schema, snapshot, args.storageKey, args.value, depth);
 }
