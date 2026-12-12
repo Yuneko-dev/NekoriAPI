@@ -79,7 +79,8 @@
   "scripts": {
     "build": "node generate-identity.mjs && tsc -p tsconfig.build.json && node fix-esm-imports.mjs",
     "type-check": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import ./tests/register-typescript.mjs --test tests/*.test.mjs"
+    "test": "node --import ./tests/register-typescript.mjs --test tests/*.test.mjs",
+    "prepare": "pnpm run build"
   },
   "dependencies": {
     "cheerio": "1.0.0-rc.12",
@@ -107,5 +108,10 @@
     "typescript": "^6.0.3",
     "@types/node": "^26.1.1"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yuneko-dev/NekoriAPI.git",
+    "directory": "packages/api"
+  }
 }

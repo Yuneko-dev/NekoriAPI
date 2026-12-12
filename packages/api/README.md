@@ -174,7 +174,10 @@ pnpm pack
 ```
 
 From the nekori-others root, `pnpm build`, `pnpm test` and `pnpm check` use this workspace's
-own installed tooling. The Android app consumes this package through its local dependency link.
+own installed tooling. Consumers install this package from NekoriAPI Git using an immutable full SHA and
+`&path:/packages/api`; see the [workspace setup](../../README.md#consuming-from-git).
+The `prepare` lifecycle builds `dist` before Git packing; pnpm 10 consumers must allow
+`@nekori/api` in `onlyBuiltDependencies`. No sibling checkout is needed.
 The build emits ESM JavaScript/declarations in `dist`; its script fixes relative ESM extensions.
 Build helpers `generate-identity.mjs` and `fix-esm-imports.mjs` live at the package root.
 Tests use Node's `registerHooks` loader API and TypeScript transpilation, so use a Node version
