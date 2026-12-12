@@ -51,7 +51,7 @@ export class SourceContent {
       case 'details': {
         const value = await this.plugin.details({ ctx, path: args.path });
         validateDetails(
-          this.legacy ? legacyDates(value) : value,
+          value,
           typeof this.plugin.getChapterPage === 'function',
         );
         this.touch(args.path, value.contentType);
@@ -75,7 +75,7 @@ export class SourceContent {
           path: args.path,
           page,
         });
-        validateChapterPage(this.legacy ? legacyDates(value) : value);
+        validateChapterPage(value);
         this.rememberChapters(args.path, value.chapters);
         return method === 'getChapterPage'
           ? value
@@ -122,14 +122,4 @@ export class SourceContent {
         throw new Error(`Unsupported source method: ${method}`);
     }
   }
-}
-
-// Historical date strings are opaque source metadata, not authored V3 timestamps.
-function legacyDates<T extends { chapters: readonly Chapter[] }>(value: T): T {
-  return {
-    ...value,
-    chapters: value.chapters.map(
-      ({ releasedAt: _releasedAt, ...chapter }) => chapter,
-    ),
-  };
 }

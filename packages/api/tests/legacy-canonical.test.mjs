@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import init from '../src/index.ts';
@@ -75,11 +76,11 @@ test('legacy details retain opaque dates and paged source hints separately from 
   assert.equal(details.layout,'paged');assert.equal(details.totalPages,12);
   assert.equal(details.summary,'Summary');assert.deepEqual(details.genres,['A','B']);
   assert.deepEqual(details.alternativeNames,['One','Two']);
-  assert.equal(details.chapters[0].releasedAt,'yesterday');
+  assert.equal(details.chapters[0].releasedAt,undefined);
   assert.equal(details.chapters[0].page,undefined);
-  assert.deepEqual(details.chapters[0].compatibility,{sourcePage:'7'});
+  assert.deepEqual(details.chapters[0].compatibility,{sourcePage:'7',releaseText:'yesterday'});
   const page=await call(runtime,'getChapterPage',{path:details.path,page:11});
-  assert.equal(page.chapters[0].path,'c11');assert.equal(page.chapters[0].releasedAt,'2026-01-01');
+  assert.equal(page.chapters[0].path,'c11');assert.equal(page.chapters[0].releasedAt,dayjs('2026-01-01').toISOString());
   const chapter=await call(runtime,'chapter',{path:'c',work:details.path});
   assert.equal(chapter.message,undefined);assert.equal(chapter.html,'');assert.equal(chapter.noCache,true);
 });

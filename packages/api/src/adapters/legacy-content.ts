@@ -12,6 +12,7 @@ import {
   type Work,
 } from '../sdk';
 import { normalizeLegacyHtml } from './legacy-html';
+import { legacyReleaseTime } from './legacy-release-time';
 
 export function legacyWork(value: any): Work {
   return {
@@ -35,34 +36,41 @@ export function legacyChapters(
   paged: boolean,
   volume = false,
 ): Chapter[] {
-  return chapters.map((chapter, index) => ({
-    path: chapter.path,
-    title: chapter.name ?? chapter.title ?? `Chapter ${index + 1}`,
-    ...(chapter.cover !== undefined ? { cover: chapter.cover } : {}),
-    ...(chapter.contentType !== undefined
-      ? { contentType: chapter.contentType }
-      : {}),
-    ...(chapter.chapterNumber !== undefined
-      ? { number: chapter.chapterNumber }
-      : {}),
-    ...(chapter.releaseTime != null ? { releasedAt: chapter.releaseTime } : {}),
-    ...(chapter.scanlator
-      ? {
-          scanlators:
-            typeof chapter.scanlator === 'string'
-              ? chapter.scanlator
-                  .split(',')
-                  .map((item: string) => item.trim())
-                  .filter(Boolean)
-              : list(chapter.scanlator),
-        }
-      : {}),
-    ...(paged
-      ? { compatibility: { sourcePage: chapter.page } }
-      : volume
-      ? { page: chapter.page }
-      : {}),
-  }));
+  return chapters.map((chapter, index) => {
+    const { releasedAt, releaseText } = legacyReleaseTime(chapter.releaseTime);
+    return {
+      path: chapter.path,
+      title: chapter.name ?? chapter.title ?? `Chapter ${index + 1}`,
+      ...(chapter.cover !== undefined ? { cover: chapter.cover } : {}),
+      ...(chapter.contentType !== undefined
+        ? { contentType: chapter.contentType }
+        : {}),
+      ...(chapter.chapterNumber !== undefined
+        ? { number: chapter.chapterNumber }
+        : {}),
+      ...(releasedAt !== undefined ? { releasedAt } : {}),
+      ...(chapter.scanlator
+        ? {
+            scanlators:
+              typeof chapter.scanlator === 'string'
+                ? chapter.scanlator
+                    .split(',')
+                    .map((item: string) => item.trim())
+                    .filter(Boolean)
+                : list(chapter.scanlator),
+          }
+        : {}),
+      ...(paged || releaseText !== undefined
+        ? {
+            compatibility: {
+              ...(paged ? { sourcePage: chapter.page } : {}),
+              ...(releaseText !== undefined ? { releaseText } : {}),
+            },
+          }
+        : {}),
+      ...(!paged && volume ? { page: chapter.page } : {}),
+    };
+  });
 }
 export async function legacyDetails(
   plugin: LegacyPlugin,

@@ -171,7 +171,12 @@ return false, probe failures remain conservative and cancellation propagates. Pr
 for sixty seconds using the exact handler/payload/page identity, bounded to five entries. Authored V3
 `hasNextPage: false` never probes.
 
-Legacy chapter date strings remain unchanged in `releasedAt`; numeric source-page hints live in
+Legacy chapter dates follow LNReader: the existing Day.js parser converts valid values to strict
+ISO UTC `releasedAt`. Date-only and timezone-less inputs retain Day.js local-time interpretation;
+explicit offsets identify the same instant in UTC. Unknown labels (including relative text such as
+`3 days ago`) are preserved as `chapter.compatibility.releaseText`, with no `releasedAt` inferred.
+Empty/missing values stay absent. This adds no natural-language parser or new date dependency.
+Numeric source-page hints live in
 `chapter.compatibility.sourcePage`, separate from the canonical volume label `chapter.page`.
 Legacy checkpoints may omit `message`; authored V3 checkpoints still require it. Canonical chapter
 results include the effective `contentType`, HTML and cache/prefetch policy.
