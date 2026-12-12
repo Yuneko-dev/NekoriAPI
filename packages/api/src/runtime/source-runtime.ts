@@ -1,3 +1,5 @@
+import { workDto } from '../adapters/host-dto';
+import type { LegacyCompatibility } from '../adapters/legacy-adapter';
 import { flattenSettings, runOperation } from '../runtime/operation-context';
 import type {
   LegacyPlugin,
@@ -10,34 +12,37 @@ import {
   createPluginDispatcher,
   HomepageType,
   NekoriEvents,
+  type OperationSource,
   resolveValues,
   type SourcePlugin,
   validatePluginDefinition,
   validateWorkPage,
 } from '../sdk';
-import { workDto } from './host-dto';
-import { filtersFor, filterValues, nativeInputs } from './inputs';
-import { V3Content } from './v3-content';
-import { v3Metadata } from './v3-metadata';
-import { saveSetting } from './v3-settings';
+import { filtersFor, filterValues } from './input-schema';
+import { SourceContent } from './source-content';
+import { v3Metadata } from './source-metadata';
+import { saveSetting } from './source-settings';
 
-export class V3Adapter {
-  readonly plugin: SourcePlugin;
+export class SourceRuntime {
+  readonly plugin: OperationSource;
   readonly facade: LegacyPlugin;
   private readonly dispatcher: ReturnType<typeof createPluginDispatcher>;
-  private readonly content: V3Content;
+  private readonly content: SourceContent;
 
   constructor(
     raw: LegacyPlugin,
     readonly key: string,
     private readonly bindings: RuntimeBindings,
     options: LoadOptions = {},
+    private readonly compatibility?: LegacyCompatibility,
   ) {
-    validatePluginDefinition(raw);
-    this.plugin = raw;
-    this.dispatcher = createPluginDispatcher(raw);
-    this.facade = v3Metadata(raw, bindings, options);
-    this.content = new V3Content(raw);
+    if (!compatibility) validatePluginDefinition(raw);
+    this.plugin = raw as OperationSource;
+    this.dispatcher = createPluginDispatcher(this.plugin);
+    this.facade =
+      compatibility?.metadata() ??
+      v3Metadata(raw as SourcePlugin, bindings, options);
+    this.content = new SourceContent(this.plugin, !!compatibility);
   }
 
   async call(method: string, args: any): Promise<unknown> {
@@ -48,21 +53,27 @@ export class V3Adapter {
       async (ctx, settingsSchema) => {
         switch (method) {
           case 'metadata':
-            return { ...this.facade, site: ctx.baseUrl };
+            return {
+              ...(this.compatibility?.metadata() ?? this.facade),
+              site: ctx.baseUrl,
+              baseUrl: ctx.baseUrl,
+            };
           case 'homepage':
             return this.plugin.renderHomepage(ctx);
           case 'settingsDefinitions':
             return settingsSchema;
           case 'settings':
-            return nativeInputs(settingsSchema, ctx.settings, true);
+            return { definitions: settingsSchema, values: ctx.settings };
           case 'filterDefinitions':
             return filtersFor(this.plugin, ctx, this.dispatcher);
           case 'filters': {
             const nodes = await filtersFor(this.plugin, ctx, this.dispatcher);
-            return nativeInputs(nodes, resolveValues(nodes, {}));
+            return { definitions: nodes, values: resolveValues(nodes, {}) };
           }
           case 'settingSet':
-            return saveSetting(ctx, settingsSchema, args);
+            return this.compatibility
+              ? this.compatibility.saveSetting(args.storageKey, args.value)
+              : saveSetting(ctx, settingsSchema, args);
           case 'popularNovels':
           case 'homepageAction':
             return this.browse(ctx, method, args);
@@ -76,7 +87,7 @@ export class V3Adapter {
               ctx,
               query: args.query,
               page: args.page,
-              filters: filterValues(schema, args.filters),
+              filters: filterValues(schema, args.filters, !!this.compatibility),
             });
             validateWorkPage(args.page, value);
             this.content.rememberWorks(value.items);
@@ -93,7 +104,7 @@ export class V3Adapter {
             const leaf = flattenSettings(schema).find(
               node => node.key === args.filterKey,
             );
-            if (!leaf?.autocomplete)
+            if (!leaf?.autocomplete && !this.compatibility)
               throw new Error('Filter does not declare autocomplete');
             const suggestions = await this.dispatcher.request(
               NekoriEvents.FilterInput,
@@ -101,7 +112,11 @@ export class V3Adapter {
                 ctx,
                 key: args.filterKey,
                 query: args.query,
-                values: filterValues(schema, args.values ?? args.filters),
+                values: filterValues(
+                  schema,
+                  args.values ?? args.filters,
+                  !!this.compatibility,
+                ),
               },
             );
             return { suggestions };
@@ -110,6 +125,7 @@ export class V3Adapter {
             return this.content.call(ctx, method, args);
         }
       },
+      !!this.compatibility,
     );
   }
 
@@ -134,7 +150,10 @@ export class V3Adapter {
       ctx,
       action,
       page: args.page,
-      filters: filterValues(schema, args.filters),
+      filters: filterValues(schema, args.filters, !!this.compatibility),
+      ...(this.compatibility && args.filters === undefined
+        ? { compatibility: { useDeclaredFilters: true } }
+        : {}),
     });
     this.content.rememberWorks(value.items);
     return method === 'homepageAction'

@@ -22,14 +22,6 @@ export interface HostBindings {
   getUserAgent?: () => string;
   core?: CoreIdentity;
   warn?: (message: string) => void;
-  normalizeChapterContent?: (value: unknown, structured?: boolean) => any;
-  normalizePluginNovel?: (id: string, value: any, paged: boolean) => any;
-  normalizePluginChapters?: (
-    id: string,
-    chapters: any[],
-    source: 'parseNovel' | 'parsePage',
-    options?: any,
-  ) => any[];
 }
 export interface LoadOptions {
   language?: string;
@@ -40,6 +32,7 @@ export interface RuntimeEntry {
   key: string;
   raw: LegacyPlugin;
   facade: LegacyPlugin;
-  v3?: import('../adapters/v3-adapter').V3Adapter;
+  adapter: import('./source-runtime').SourceRuntime;
+  legacy: boolean;
 }
 export type RuntimeBindings = HostBindings & { storage: StorageBindings };

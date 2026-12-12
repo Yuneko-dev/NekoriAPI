@@ -57,6 +57,12 @@ test('checkpoint policy and effective chapter type survive the native DTO bounda
   assert.equal(checkpoint.noPrefetch, true);
   assert.equal(checkpoint.checkpointMessage, 'Solve <captcha>');
   assert.equal(checkpoint.html, '<p>Solve &lt;captcha&gt;</p>');
+  const canonical = await call(runtime, 'chapter', { path: 'checkpoint', work: rawWork });
+  assert.equal(canonical.contentType, 'video');
+  assert.equal(canonical.message, 'Solve <captcha>');
+  assert.equal(canonical.html, '<p>Solve &lt;captcha&gt;</p>');
+  assert.equal(canonical.type, undefined);
+  assert.equal(canonical.checkpointMessage, undefined);
 });
 
 test('async settings defaults, committed overrides, filters and URL resolver use the same effective snapshot', async () => {
@@ -90,6 +96,7 @@ test('unsupported origin and document-start requests fail explicitly', async () 
   for (const field of ["origin:'https://example.org'", "injectDocumentStartJavaScript:'window.init()'"]) {
     const runtime = await load({ methods: `async chapter(){return {state:'ready',html:'<p>body</p>',${field}};},` });
     await assert.rejects(call(runtime, 'parseChapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
+    await assert.rejects(call(runtime, 'chapter', { path: rawChapter, work: rawWork }), /TODO|support|origin|document-start/i);
   }
 });
 

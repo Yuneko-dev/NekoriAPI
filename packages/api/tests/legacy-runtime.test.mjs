@@ -12,7 +12,7 @@ for (const version of [undefined, 1, 2]) {
     const result = await runtime.call('plugin.popularNovels', { id: 'legacy', page: 8 });
     assert.equal(result.novels[0].path, '//raw/#legacy');
     assert.deepEqual(await runtime.call('plugin.storageGet', { id: 'legacy', storageKey: 'browse' }), {
-      page: 8, receiver: 'legacy', optional: 'undefined',
+      page: 9, receiver: 'legacy', optional: 'undefined',
       options: { showLatestNovels: false, filters: { title: { type: 'Text', value: 'default' } } },
     });
     assert.equal(warnings.length, 1);

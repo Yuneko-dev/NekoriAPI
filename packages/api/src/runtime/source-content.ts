@@ -1,23 +1,31 @@
 import {
+  chapterContentDto,
+  chapterDto,
+  detailsDto,
+} from '../adapters/host-dto';
+import {
   assertPageNumber,
   type Chapter,
   ContentType,
   type Context,
-  type SourcePlugin,
+  type OperationSource,
   validateChapterPage,
   validateDetails,
   type Work,
 } from '../sdk';
-import { chapterContentDto, chapterDto, detailsDto } from './host-dto';
+import { effectiveChapterContent } from './chapter-content';
 
 /** Hints are scoped to this plugin and the exact work/chapter pair, never a previous document. */
-export class V3Content {
+export class SourceContent {
   private readonly works = new Map<string, ContentType | undefined>();
   private readonly chapters = new Map<
     string,
     Map<string, ContentType | undefined>
   >();
-  constructor(private readonly plugin: SourcePlugin) {}
+  constructor(
+    private readonly plugin: OperationSource,
+    private readonly legacy = false,
+  ) {}
   rememberWorks(works: readonly Work[]) {
     for (const work of works) this.touch(work.path, work.contentType);
   }
@@ -43,7 +51,7 @@ export class V3Content {
       case 'details': {
         const value = await this.plugin.details({ ctx, path: args.path });
         validateDetails(
-          value,
+          this.legacy ? legacyDates(value) : value,
           typeof this.plugin.getChapterPage === 'function',
         );
         this.touch(args.path, value.contentType);
@@ -67,7 +75,7 @@ export class V3Content {
           path: args.path,
           page,
         });
-        validateChapterPage(value);
+        validateChapterPage(this.legacy ? legacyDates(value) : value);
         this.rememberChapters(args.path, value.chapters);
         return method === 'getChapterPage'
           ? value
@@ -79,8 +87,11 @@ export class V3Content {
       }
       case 'parseChapter':
       case 'chapter': {
-        if (typeof args.work !== 'string')
-          throw new Error('V3 chapter requires the raw work path');
+        if (
+          (method === 'chapter' || !this.legacy) &&
+          typeof args.work !== 'string'
+        )
+          throw new Error('Chapter requires the raw work path');
         const value = await this.plugin.chapter({
           ctx,
           path: args.path,
@@ -92,8 +103,8 @@ export class V3Content {
           this.works.get(args.work) ??
           this.plugin.defaultContentType ??
           ContentType.Novel;
-        const dto = chapterContentDto(value, fallback);
-        return method === 'chapter' ? value : dto;
+        const content = effectiveChapterContent(value, fallback, this.legacy);
+        return method === 'chapter' ? content : chapterContentDto(content);
       }
       case 'resolveUrl': {
         const url = this.plugin.resolveUrl
@@ -108,7 +119,17 @@ export class V3Content {
         return { url };
       }
       default:
-        throw new Error(`Unsupported V3 method: ${method}`);
+        throw new Error(`Unsupported source method: ${method}`);
     }
   }
+}
+
+// Historical date strings are opaque source metadata, not authored V3 timestamps.
+function legacyDates<T extends { chapters: readonly Chapter[] }>(value: T): T {
+  return {
+    ...value,
+    chapters: value.chapters.map(
+      ({ releasedAt: _releasedAt, ...chapter }) => chapter,
+    ),
+  };
 }

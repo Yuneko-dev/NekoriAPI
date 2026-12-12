@@ -2,10 +2,10 @@ import { assertPageNumber, validateWorkPage } from '../schema/content';
 import { validateOptions } from '../schema/schema';
 import type { Page, Work } from './content-types';
 import { NekoriEvents } from './enums';
-import type { BroadcastMap, RequestMap, SourcePlugin } from './plugin-types';
+import type { BroadcastMap, OperationSource, RequestMap } from './plugin-types';
 import { registries } from './registry';
 import { runWithSignal } from './signal';
-export function createPluginDispatcher(plugin: SourcePlugin) {
+export function createPluginDispatcher(plugin: OperationSource) {
   const registry = registries.get(plugin);
   if (!registry) throw new Error('Unknown plugin instance');
   return {

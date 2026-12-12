@@ -5,65 +5,15 @@ import {
   InputType,
   NekoriEvents,
   resolveValues,
-  type SettingNode,
   validateFilters,
-  validateSchema,
   validateValues,
   type Values,
 } from '../sdk';
 
-const filterTypes: Record<string, string> = {
-  text: 'Text',
-  multitext: 'MultiText',
-  picker: 'Picker',
-  checkbox: 'Checkbox',
-  xcheckbox: 'XCheckbox',
-  switch: 'Switch',
-};
-const settingTypes: Record<string, string> = {
-  text: 'Text',
-  picker: 'Select',
-  checkbox: 'CheckboxGroup',
-  switch: 'Switch',
-};
-
-export function nativeInputs(
-  nodes: readonly FilterNode[] | readonly SettingNode[],
-  values: Values,
-  settings = false,
-) {
-  const result: Record<string, any> = Object.create(null);
-  for (const leaf of validateSchema(nodes, settings ? 'setting' : 'filter')) {
-    const type = (settings ? settingTypes : filterTypes)[leaf.type];
-    let reason: string | undefined;
-    if (!type)
-      reason = `TODO: native ${
-        settings ? 'settings' : 'filters'
-      } UI does not support input type ${leaf.type}`;
-    if (
-      settings &&
-      'persistence' in leaf &&
-      leaf.persistence &&
-      leaf.persistence !== 'persistent'
-    )
-      reason = `TODO: native settings UI does not support ${leaf.persistence} persistence`;
-    Object.defineProperty(result, leaf.key, {
-      value: reason
-        ? {
-            type: 'Unsupported',
-            label: leaf.label,
-            reason,
-            value: values[leaf.key],
-          }
-        : { ...leaf, type, value: values[leaf.key] },
-      enumerable: true,
-    });
-  }
-  return result;
-}
 export function filterValues(
   nodes: readonly FilterNode[],
   value: unknown,
+  legacy = false,
 ): Values {
   validateFilters(nodes);
   if (value === undefined) return resolveValues(nodes, {});
@@ -77,6 +27,19 @@ export function filterValues(
         : field,
     ]),
   );
+  if (legacy)
+    for (const leaf of flattenSettings(nodes)) {
+      const field = unwrapped[leaf.key];
+      if (
+        leaf.type === InputType.XCheckbox &&
+        field &&
+        typeof field === 'object'
+      )
+        unwrapped[leaf.key] = {
+          include: field.include ?? [],
+          exclude: field.exclude ?? [],
+        };
+    }
   const merged = { ...resolveValues(nodes, {}), ...unwrapped };
   validateValues(nodes, merged);
   return resolveValues(nodes, merged);

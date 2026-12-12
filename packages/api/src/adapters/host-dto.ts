@@ -3,9 +3,7 @@ import {
   ChapterLayout,
   type ChapterResult,
   ChapterState,
-  ContentType,
   type Details,
-  validateChapterResult,
   type Work,
 } from '../sdk';
 
@@ -17,7 +15,12 @@ export function chapterDto(chapter: Chapter, page?: string) {
     chapterNumber: chapter.number,
     releaseTime: chapter.releasedAt,
     scanlator: chapter.scanlators?.join(', '),
-    page: page ?? chapter.page ?? 'Default',
+    page:
+      page ??
+      (chapter as Chapter & { compatibility?: { sourcePage?: string } })
+        .compatibility?.sourcePage ??
+      chapter.page ??
+      'Default',
   };
 }
 export function detailsDto(details: Details) {
@@ -34,7 +37,8 @@ export function detailsDto(details: Details) {
       chapterDto(
         chapter,
         paged
-          ? '1'
+          ? (chapter as Chapter & { compatibility?: { sourcePage?: string } })
+              .compatibility?.sourcePage ?? '1'
           : details.layout === ChapterLayout.Flat
           ? 'Default'
           : undefined,
@@ -42,43 +46,16 @@ export function detailsDto(details: Details) {
     ),
   };
 }
-export function chapterContentDto(
-  result: ChapterResult,
-  fallback: ContentType,
-) {
-  validateChapterResult(result);
-  if (result.origin !== undefined)
-    throw new Error(
-      'TODO: explicit chapter origin overrides require native host support',
-    );
-  if (result.injectDocumentStartJavaScript !== undefined)
-    throw new Error(
-      'TODO: document-start JavaScript requires native host support',
-    );
-  const html =
-    result.html ??
-    (result.state === ChapterState.Checkpoint
-      ? `<p>${escapeHtml(result.message)}</p>`
-      : '');
+/** Deprecated host shape; the input already has effective canonical type/HTML/policy. */
+export function chapterContentDto(result: ChapterResult) {
   return {
     state: result.state,
-    type: result.contentType ?? fallback,
-    html,
-    noCache:
-      result.state === ChapterState.Checkpoint || result.noCache === true,
-    noPrefetch:
-      result.state === ChapterState.Checkpoint || result.noPrefetch === true,
+    type: result.contentType,
+    html: result.html,
+    noCache: result.noCache,
+    noPrefetch: result.noPrefetch,
     ...(result.state === ChapterState.Checkpoint
       ? { checkpointMessage: result.message }
       : {}),
   };
-}
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    character =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[
-        character
-      ]!),
-  );
 }

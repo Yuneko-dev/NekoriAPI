@@ -92,3 +92,18 @@ export interface PluginEvents {
   ): this;
 }
 export type SourcePlugin = Readonly<PluginDefinition>;
+/** Core operation surface after source adaptation; no invented author manifest fields. */
+export type OperationSource = Pick<
+  SourcePlugin,
+  | 'baseUrl'
+  | 'defaultContentType'
+  | 'renderHomepage'
+  | 'getFilters'
+  | 'getSettings'
+  | 'resolveBaseUrl'
+  | 'search'
+  | 'details'
+  | 'getChapterPage'
+  | 'chapter'
+  | 'resolveUrl'
+>;

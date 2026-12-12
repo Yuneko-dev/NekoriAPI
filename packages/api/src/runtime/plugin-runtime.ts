@@ -1,12 +1,8 @@
-import {
-  callLegacy,
-  legacyUrl,
-  prepareLegacy,
-} from '../adapters/legacy-adapter';
-import { V3Adapter } from '../adapters/v3-adapter';
+import { adaptLegacy } from '../adapters/legacy-adapter';
 import { evaluateExpression, evaluateSource } from './evaluate';
 import { createMemoryStorage } from './memory-storage';
 import { V3_SETTINGS_KEY } from './operation-context';
+import { SourceRuntime } from './source-runtime';
 import type {
   HostBindings,
   LoadOptions,
@@ -62,13 +58,18 @@ export function init(host: HostBindings = {}) {
           throw new Error(
             `Unsupported plugin apiVersion: ${String(raw.apiVersion)}`,
           );
-        const v3 =
-          raw.apiVersion === 3
-            ? new V3Adapter(raw, key, bindings, options)
-            : undefined;
-        const facade = v3?.facade ?? prepareLegacy(raw, bindings);
-        if (v3) Object.assign(facade, await v3.call('metadata', {}));
-        entries.set(key, { id, key, raw, facade, v3 });
+        const legacy = raw.apiVersion !== 3;
+        const normalized = legacy ? adaptLegacy(raw, key, bindings) : undefined;
+        const adapter = new SourceRuntime(
+          normalized?.plugin ?? raw,
+          key,
+          bindings,
+          options,
+          normalized?.compatibility,
+        );
+        const metadata = await adapter.call('metadata', {});
+        const facade = legacy ? raw : Object.assign(adapter.facade, metadata);
+        entries.set(key, { id, key, raw, facade, adapter, legacy });
         return facade;
       } finally {
         await bindings.storage.flush(key);
@@ -98,16 +99,15 @@ export function init(host: HostBindings = {}) {
     return flush(key, async () => {
       if (!entries.has(key)) return path;
       const value = entry(key);
-      if (value.v3)
+      try {
         return (
-          (await value.v3.call('resolveUrl', { path, isNovel })) as {
+          (await value.adapter.call('resolveUrl', { path, isNovel })) as {
             url: string;
           }
         ).url;
-      try {
-        return await legacyUrl(value.raw, path, isNovel);
-      } catch {
-        return path;
+      } catch (error) {
+        if (value.legacy) return path;
+        throw error;
       }
     });
   }
@@ -127,17 +127,13 @@ export function init(host: HostBindings = {}) {
       operation = method.slice('plugin.'.length);
     switch (operation) {
       case 'load': {
-        const plugin = await load(
-          args.id,
-          args.code,
-          key,
-          args.validateId ?? true,
-          {
-            language: args.lang ?? args.language,
-            languageDirectory: args.languageDirectory,
-          },
+        await load(args.id, args.code, key, args.validateId ?? true, {
+          language: args.lang ?? args.language,
+          languageDirectory: args.languageDirectory,
+        });
+        return flush(key, async () =>
+          loadMetadata((await entry(key).adapter.call('metadata', {})) as any),
         );
-        return loadMetadata(plugin);
       }
       case 'unload':
         await remove(key);
@@ -151,7 +147,7 @@ export function init(host: HostBindings = {}) {
           const value = entry(key),
             storage = bindings.storage.module(key).storage;
           if (operation === 'storageGet') {
-            if (value.v3) {
+            if (!value.legacy) {
               const settings = storage.get(V3_SETTINGS_KEY);
               return settings &&
                 typeof settings === 'object' &&
@@ -165,14 +161,15 @@ export function init(host: HostBindings = {}) {
               : storage.get(args.storageKey);
           }
           if (operation === 'storageSet') {
-            if (value.v3) return value.v3.call('settingSet', args);
+            if (!value.legacy) return value.adapter.call('settingSet', args);
             if (bindings.storage.set)
               await bindings.storage.set(key, args.storageKey, args.value);
             else storage.set(args.storageKey, args.value);
             return null;
           }
           if (operation === 'webStorageSet') {
-            if (value.v3) throw new Error('V3 does not expose DOM WebStorage');
+            if (!value.legacy)
+              throw new Error('V3 does not expose DOM WebStorage');
             if (!bindings.storage.setWebStorage)
               throw new Error(
                 'This host does not support DOM WebStorage snapshots',
@@ -184,9 +181,7 @@ export function init(host: HostBindings = {}) {
             );
             return null;
           }
-          return value.v3
-            ? value.v3.call(operation, args)
-            : callLegacy(value.raw, value.id, operation, args, bindings);
+          return value.adapter.call(operation, args);
         });
     }
   }

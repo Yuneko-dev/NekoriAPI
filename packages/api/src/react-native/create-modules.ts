@@ -9,6 +9,7 @@ import { Buffer } from 'react-native-nitro-buffer';
 import NodeCrypto from 'react-native-quick-crypto';
 import { decode, encode } from 'urlencode';
 
+import { isUrlAbsolute } from '../legacy/is-absolute-url';
 import { WorkStatus } from '../sdk';
 import { defaultCover } from './constants';
 import { createFetchHelpers } from './create-fetch';
@@ -66,14 +67,6 @@ export function createReactNativeModules({
     getUserAgent,
     fetchDelegate,
   );
-  const isUrlAbsolute = (url: string) =>
-    !!url &&
-    (url.startsWith('//') ||
-      (url.includes('://') &&
-        url.includes('.') &&
-        url.includes('/') &&
-        url.indexOf(':') < url.indexOf('/') &&
-        url.indexOf('://') < url.indexOf('.')));
   const packages: Record<string, unknown> = {
     htmlparser2: { Parser },
     cheerio: { load },

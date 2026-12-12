@@ -2,7 +2,7 @@
 
 Shared plugin code for Nekori clients. This is a private pnpm workspace, separate from the Android app.
 
-- [@nekori/api](packages/api/README.md): SDK, validators, evaluator, legacy adapters and optional RN bindings.
+- [@nekori/api](packages/api/README.md): canonical V3 source runtime, SDK, strict author validators, legacy-to-V3 adapters and optional RN bindings.
 - [Patches](patches): the matching RN/Hermes dependency patches copied from the Android host.
 
 ## Development

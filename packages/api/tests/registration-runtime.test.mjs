@@ -28,11 +28,15 @@ test('effective chapter content type follows loaded response, chapter hint, work
     ]};},
     async chapter({path}) {return {state:'ready',html:'body',...(path==='/explicit'?{contentType:'novel'}:{})};},
   ` }));
-  await runtime.call('plugin.parseNovel', { id: 'fixture', path: '/work' });
+  await runtime.call('plugin.details', { id: 'fixture', path: '/work' });
   for (const [path, work, type] of [
     ['/explicit', '/work', 'novel'], ['/hint', '/work', 'video'],
     ['/work', '/work', 'image'], ['/unknown', '/unknown', 'mixed'],
   ]) {
+    const canonical = await runtime.call('plugin.chapter', { id: 'fixture', path, work });
+    assert.equal(canonical.contentType, type);
+    assert.equal(canonical.type, undefined);
+    assert.equal(canonical.html, 'body');
     assert.equal((await runtime.call('plugin.parseChapter', { id: 'fixture', path, work })).type, type);
   }
   await runtime.load('fixture', v3Source());

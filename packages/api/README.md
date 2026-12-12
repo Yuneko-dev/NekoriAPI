@@ -28,8 +28,8 @@ await runtime.remove('example');
 
 `commonJsBundle` is the compiled plugin code, with `module.exports.default`; `load` does not
 read a file, compile TypeScript or fetch a catalog. Its arguments are
-`load(id, code, runtimeKey = id, validateId = true, options = {})`. The returned value is the
-host compatibility facade. `options.language` accepts an exact catalog language label;
+`load(id, code, runtimeKey = id, validateId = true, options = {})`. The direct return preserves the historical receiver graph for legacy compatibility; normal
+operations use the canonical source runtime. `options.language` accepts an exact catalog language label;
 `languageDirectory` supports V3's directory-based automatic language resolution when the
 manifest omits `lang` or uses `null`. An explicit valid manifest language takes precedence.
 
@@ -50,7 +50,6 @@ Pass `HostBindings` to configure a real host:
 | `getUserAgent` | App UA for image-request defaults |
 | `core` | Version/RN/Hermes/SDK identity reported in local context |
 | `warn` | Unknown-module diagnostics |
-| normalization callbacks | Optional legacy chapter/novel/page normalization overrides |
 
 `StorageBindings` requires `hydrate(id, key)`, `module(key)`, `flush(key)` and `remove(key)`.
 `module` supplies synchronous `storage`; optional `get`, `set` and `setWebStorage` support
@@ -131,15 +130,24 @@ key. Capabilities and AbortSignals remain local, and are not serialized in these
 | `load`, `unload`, `eval` | Load/finalize, unload/finalize, compatibility expression evaluator |
 | `metadata`, `resolveUrl` | Effective metadata; awaited URL resolution `{ url }` |
 | `storageGet`, `storageSet`, `webStorageSet` | Legacy settings/storage transport; V3 settings overrides use a separate collection; V3 rejects DOM WebStorage snapshots |
-| `popularNovels`, `searchNovels` | Native browse DTO `{ novels, hasNextPage?, totalPages? }` |
-| `filters`, `filterSuggestions`, `settings` | Native-compatible schema/value DTOs and suggestions |
-| `parseNovel`, `parsePage`, `parseChapter` | Native details, chapter page and structured chapter DTOs |
-| `homepage`, `homepageAction`, `search` | V3 descriptors and unwrapped `Page<Work>` results |
-| `details`, `getChapterPage`, `chapter` | V3 results, retaining the shipped chapter capability checks |
-| `settingsDefinitions`, `filterDefinitions`, `settingSet` | V3 schemas and validated persistent override writes |
+| `popularNovels`, `searchNovels` | Deprecated DTO aliases of canonical browse operations |
+| `filters`, `settings` | Canonical `{ definitions, values }` schema/effective-value envelopes |
+| `filterSuggestions` | Canonical option suggestions |
+| `parseNovel`, `parsePage`, `parseChapter` | Deprecated DTO aliases of canonical content operations |
+| `homepage`, `homepageAction`, `search` | Descriptors and canonical `Page<Work>` results for every supported source |
+| `details`, `getChapterPage`, `chapter` | Canonical results, retaining chapter capability checks |
+| `settingsDefinitions`, `filterDefinitions`, `settingSet` | Definitions-only arrays and validated setting writes |
 
-The modern methods require a V3 plugin; allowlisting a name does not add it to legacy plugins.
-`eval` remains a compatibility escape hatch, not the normal operation path or a security sandbox.
+Every supported source is adapted into one canonical operation surface at load time. Authored V3
+manifests retain strict validation. LNReader and Nekori v1/v2 sources become internal operations with
+provenance; the runtime does not invent V3 assets, permissions, language labels or versions for them.
+`apiVersion: 3` in RPC metadata identifies the runtime contract; `sourceApiVersion` retains the
+authored V3 version or historical `minApiVersion`, and `origin` is `v3`, `nekori` or `lnreader`.
+Original id/name/version/lang values remain unchanged. `baseUrl` is the canonical effective URL;
+`site`, WebStorage and image-request fields remain host boundary metadata.
+
+Deprecated DTO methods convert canonical results only. `get` and `evaluate`/`eval` preserve access to
+the raw legacy receiver graph as compatibility escape hatches, outside normal operation dispatch.
 
 For example, `plugin.chapter` requires `{ id, path, work }` with the exact raw chapter and parent
 work paths. `plugin.homepageAction` takes `{ id, action, page, filters? }`;
@@ -153,11 +161,22 @@ base URL and immutable operation settings. Reading defaults does not write them.
 writes are validated; session/until-update writes are unsupported.
 V3 load also resolves the initial settings/base URL, so an invalid settings schema fails during
 load rather than waiting for the first chapter operation.
-Native schema conversion retains supported controls alongside Unsupported TODO rows for richer
-input types/lifetimes. Android shows disabled setting rows or filter headers for those entries;
-unsupported writes still reject. Modern schema calls preserve the original validated definitions.
+Schema envelopes preserve every definition and effective value; native clients own widget mapping
+and unsupported-control presentation. Definitions-only methods continue returning arrays.
 
-Legacy plugins retain method receivers/getters, old filters/settings, optional-module
+Legacy settings read/write the original raw storage keys, separate from the authored V3 collection.
+Omitted browse filters retain the exact original descriptor object. Legacy short browse/search pages
+probe the next page to produce a boolean `hasNextPage`; full pages (20+) return true, empty pages
+return false, probe failures remain conservative and cancellation propagates. Probe results are cached
+for sixty seconds using the exact handler/payload/page identity, bounded to five entries. Authored V3
+`hasNextPage: false` never probes.
+
+Legacy chapter date strings remain unchanged in `releasedAt`; numeric source-page hints live in
+`chapter.compatibility.sourcePage`, separate from the canonical volume label `chapter.page`.
+Legacy checkpoints may omit `message`; authored V3 checkpoints still require it. Canonical chapter
+results include the effective `contentType`, HTML and cache/prefetch policy.
+
+Legacy plugins retain method receivers/getters, optional-module
 warning/undefined behavior, sync JSON storage/raw Dates/absolute expiry, cookies supplied by
 host bindings and legacy HTML adaptation. Source IDs and package identity remain native-host
 responsibilities; raw paths must remain unchanged at every boundary.

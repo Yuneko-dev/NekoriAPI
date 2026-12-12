@@ -1,10 +1,10 @@
 import {
   type Context,
   createOperationScope,
+  type OperationSource,
   resolveValues,
   type SettingNode,
   snapshotValues,
-  type SourcePlugin,
   validateSettings,
 } from '../sdk';
 import type { RuntimeBindings } from './types';
@@ -12,10 +12,11 @@ import type { RuntimeBindings } from './types';
 export const V3_SETTINGS_KEY = '__nekori_api_v3_settings';
 
 export async function runOperation<T>(
-  plugin: SourcePlugin,
+  plugin: OperationSource,
   key: string,
   bindings: RuntimeBindings,
   operation: (ctx: Context, schema: readonly SettingNode[]) => T | Promise<T>,
+  legacy = false,
 ): Promise<T> {
   const scope = createOperationScope();
   try {
@@ -23,7 +24,7 @@ export async function runOperation<T>(
       const storage = bindings.storage.module(key).storage;
       const saved: Record<string, any> = Object.create(null);
       // Authored settings never borrow unrelated plugin storage keys.
-      const overrides = storage.get(V3_SETTINGS_KEY);
+      const overrides = legacy ? undefined : storage.get(V3_SETTINGS_KEY);
       if (
         overrides &&
         typeof overrides === 'object' &&
@@ -52,6 +53,11 @@ export async function runOperation<T>(
       });
       const schema = (await plugin.getSettings?.(definition)) ?? [];
       validateSettings(schema);
+      if (legacy)
+        for (const leaf of flattenSettings(schema)) {
+          const value = storage.get(leaf.key);
+          if (value !== undefined) saved[leaf.key] = value;
+        }
       // Unsupported lifetimes read defaults only; they never borrow persistent entries.
       const persistent = Object.assign(Object.create(null), saved);
       const leaves = flattenSettings(schema);
@@ -65,8 +71,7 @@ export async function runOperation<T>(
           settings,
           signal: scope.signal,
         })) ?? plugin.baseUrl;
-      const parsed = new URL(baseUrl);
-      if (!['https:', 'http:'].includes(parsed.protocol))
+      if (!legacy && !['https:', 'http:'].includes(new URL(baseUrl).protocol))
         throw new Error('resolveBaseUrl must return an HTTP(S) URL');
       const ctx = scope.bindContext({
         core: bindings.core ?? {
