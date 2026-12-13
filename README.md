@@ -1,9 +1,12 @@
-# Nekori shared packages
+# NekoriAPI
 
-Shared plugin code for Nekori clients. This is a private pnpm workspace, separate from the Android app.
+This private pnpm workspace builds `@nekori/api`, the shared plugin SDK and runtime. The Android
+app hosts it in headless React Native/Hermes and accepts authored V3 and adapted legacy sources.
+The `nekori-plugins` Electron development host uses the portable runtime in V3-only mode.
 
-- [@nekori/api](packages/api/README.md): canonical V3 source runtime, SDK, strict author validators, legacy-to-V3 adapters and optional RN bindings.
-- [Patches](patches): the matching RN/Hermes dependency patches copied from the Android host.
+- **Plugin authors:** [Define a V3 source](packages/api/README.md#author-a-v3-plugin), [return chapters and media](packages/api/README.md#chapters-and-media), or [use a plugin WebView](docs/webview.md).
+- **Host developers:** [Load a source](packages/api/README.md#initialize-a-host), [manage activation and settings](packages/api/README.md#activation-and-settings), or [normalize catalogs and installed metadata](packages/api/README.md#catalog-and-installed-metadata).
+- **Working example:** [TypeScript source fixture](packages/api/tests/fixtures/backend-v3-source.ts) and [its CommonJS runtime tests](packages/api/tests/public-sdk-backend-fixture.test.mjs).
 
 ## Development
 
@@ -16,14 +19,27 @@ pnpm test
 pnpm check
 ```
 
-The lockfile preserves the existing dependency versions. The optional React Native module surface
-uses RN 0.87.0, React 19.2.8 and Hermes compiler 250829098.0.16. This workspace does not start an
-Android, Windows or Electron host. Client-specific native capabilities are still injected.
+| Command from the workspace root | Scope |
+|---|---|
+| `pnpm build` | Refresh the tracked RN identity, compile ESM and declarations to `packages/api/dist`, then fix relative import extensions. |
+| `pnpm test` | Run the package's Node tests against TypeScript source via `registerHooks`, including the SDK fixture, adapters, lifecycle and WebView tests. |
+| `pnpm check` | Run `pnpm type-check`, `pnpm lint` and `pnpm format:check` on package source. Tests and builds are separate. |
+| `pnpm --dir packages/api pack` | Prepare and pack the API package locally without publishing. |
+
+For a focused test, run this from the repository root (replace the test filename as needed):
+
+```sh
+node --import ./packages/api/tests/register-typescript.mjs --test packages/api/tests/webview-lifecycle.test.mjs
+```
+
+The optional RN bindings target React Native 0.87.0, React 19.2.8 and Hermes compiler
+250829098.0.16. Native capabilities, plugin builds, browser integration and reader playback are
+tested in their respective hosts. This workspace does not start those hosts.
 
 ## Consuming from Git
 
 The repository is [Yuneko-dev/NekoriAPI](https://github.com/Yuneko-dev/NekoriAPI).
-Consumers install the package subdirectory pinned to an immutable full commit SHA:
+Android's `js-runtime` installs the package subdirectory pinned to an immutable full commit SHA:
 
 ```json
 {
@@ -46,9 +62,27 @@ Keep the consuming lockfile committed and install with `pnpm install --frozen-lo
 Preparation requires scripts enabled, Node 24, pnpm and access to GitHub/the dependency registry.
 Changing `main` does not update a SHA-pinned consumer; update its SHA and lockfile explicitly.
 
-The Android host retains its own patched RN installation. Its five dependency patches and
-pinned RN/Hermes versions must match [the platform manifest](packages/api/react-native-platform.json).
-This package does not start an Android, Windows or Electron host or publish itself to npm.
+The Android host retains its own patched RN installation. Its [five dependency patches](patches)
+and pinned RN/Hermes versions must match [the platform manifest](packages/api/react-native-platform.json).
+From the Android root, use `pnpm --dir js-runtime install --frozen-lockfile`, then
+`pnpm --dir js-runtime run check` and `pnpm --dir js-runtime run test` for the host bindings.
+
+## Local consumer development
+
+Run `pnpm build` here after API source edits. Then choose the consumer:
+
+- **Android:** after installing the pinned dependency, run
+  `node js-runtime/use-local-api.mjs ../NekoriAPI/packages/api` from the Android root (adjust the
+  path if needed). This replaces files in the installed package with a snapshot. Repeat after
+  rebuilding; use a clean frozen install to restore the pinned package. Neither Git pin nor
+  lockfile tracks this override.
+- **nekori-plugins:** npm links `file:../NekoriAPI/packages/api`. Normal setup needs the sibling
+  API and `NekoriReader` checkouts at `package.json`'s `nekoriRevisions`, with the API built and
+  the reader built and packed before `npm ci` in `nekori-plugins`. `npm run check:pins` checks
+  both clean tracked revisions, the API link and build identity, and the reader artifact.
+  `npm run build:prepare` runs that check and builds the reader client, sources and assets.
+  For local API edits, `npm run dev:local-api` skips only the API Git revision/cleanliness check.
+  `npm run test:webview` exercises the [Electron browser backend](docs/webview.md#validation).
 
 ## Git repository contents
 
@@ -65,5 +99,5 @@ the development commands above. Do not upload the directory
 as a ZIP containing installed dependencies.
 
 `.gitattributes` keeps source text on LF and preserves patch bytes unchanged because
-the RN platform manifest records their SHA-256 hashes. The workspace uses Apache-2.0;
-incorporated third-party code retains the notices under `packages/api`.
+the RN platform manifest records their SHA-256 hashes. The workspace uses [Apache-2.0](LICENSE);
+incorporated third-party code retains its [notices](packages/api/THIRD_PARTY_NOTICES.md).

@@ -1,25 +1,34 @@
 # Plugin WebView API
 
-The virtual plugin module `@nekori/webview` exports `webview`. Its implementation, scripts, task lifecycle and LNReader adapter live in NekoriAPI. Hosts inject a `WebViewBackend` into `init({webview})`; source operations and results remain canonical V3.
+Use `@nekori/webview` inside a plugin operation when you need a browser DOM, browser APIs or
+user interaction. It is a virtual module supplied by the runtime. Leave it external in the
+CommonJS bundle. `nekori-plugins` supplies the TypeScript declaration in `src/nekori/webview.ts`
+using `WebViewAPI` from `@nekori/api/plugin`; its builder rejects `@libs/webview`.
+
+This page belongs to the source operation, separate from the [reader document and player](../packages/api/README.md#chapters-and-media).
+Await the task and pass `ctx.signal` to link it to caller cancellation. For example:
 
 ```ts
+import type { Context } from '@nekori/api/plugin';
 import { webview } from '@nekori/webview';
 
-const result = await webview.run(
-  { signal: ctx.signal, timeout: 30_000 },
-  async page => {
-    await page.addInitScript('window.startedEarly = true;');
-    await page.loadHtml('<p id="chapter">Example</p>', {
-      baseURL: ctx.baseUrl + '/example',
-    });
-    await page.waitFor('return !!document.querySelector(args.selector);', {
-      selector: '#chapter',
-    });
-    return page.evaluate(
-      'await Promise.resolve(); return { html: document.body.innerHTML, early: window.startedEarly };',
-    );
-  },
-);
+export function readExample(ctx: Context) {
+  return webview.run(
+    { signal: ctx.signal, timeout: 30_000 },
+    async page => {
+      await page.addInitScript('window.startedEarly = true;');
+      await page.loadHtml('<p id="chapter">Example</p>', {
+        baseURL: ctx.baseUrl + '/example',
+      });
+      await page.waitFor('return !!document.querySelector(args.selector);', {
+        selector: '#chapter',
+      });
+      return page.evaluate<{ html: string; early: boolean }>(
+        'await Promise.resolve(); return { html: document.body.innerHTML, early: window.startedEarly };',
+      );
+    },
+  );
+}
 ```
 
 ## Eight APIs
@@ -33,7 +42,14 @@ const result = await webview.run(
 - `page.hide()`: hides that page while preserving its document. Does not call global WebView pauseTimers. Background execution remains subject to the OS/browser.
 - `page.addInitScript(script,args?)`: synchronous JavaScript body, registered before navigation. Runs in registration order before site JavaScript, for subsequent top-level documents only. Does not wait for asynchronous work or undo prior script effects.
 
-Scripts are strings: Hermes function.toString does not provide a portable way to serialize callbacks. No source-evaluation RPC, arbitrary native binding or host API is exposed to websites. Page evaluation is a separate browser capability.
+Scripts are strings: Hermes `Function.prototype.toString` does not portably serialize callbacks.
+Pass JSON data through `args` (omitted means `null`); page code cannot capture plugin variables.
+Timeouts and intervals are finite milliseconds from 0 to 2,147,483,647; the polling interval must
+be greater than zero. Await navigation before evaluating. A page handle expires when `run` ends.
+
+Both `load` and `loadHtml` require credential-free HTTP(S) URLs. A host opting in to
+[permission checks](../packages/api/README.md#permissions-and-document-storage) checks the initial
+URL or `baseURL`. This does not limit browser redirects or subresource requests.
 
 ## WASM and storage
 
@@ -41,18 +57,46 @@ Use browser `WebAssembly.instantiate` from evaluate and keep module/instance sta
 
 ## LNReader
 
-`@libs/fetch.fetchViaWebview(url,{waitForSelector?,timeoutMs?,settleMs?,userAgent?})` is injected privately by the same runtime, not reimplemented in Kotlin/Electron. It returns `{ok,url,html,title}`, where html is rendered DOM and ok indicates selector readiness. The target/final URL must share the plugin site's origin. Default timeout is 15,000 ms and settle delay 300 ms. A selector requires at least one matching element with nonempty text. A readiness timeout returns a snapshot with ok:false; ordinary HTTP errors reject when no selector was supplied. Challenge handling uses the same page primitives and bounded user interaction, not a guaranteed automatic solver.
+The runtime adds `fetchViaWebview(url, {waitForSelector?,timeoutMs?,settleMs?,userAgent?})` to
+`@libs/fetch`. The [adapter](../packages/api/src/webview/lnreader.ts) returns `{ok,url,html,title}`
+with rendered document HTML, not a fetch `Response`. The initial URL and snapshot URL must share
+the configured site's origin. Each hidden read waits for `load` and has its own 15,000 ms default
+budget, including a default 300 ms settle delay.
+
+With a selector, `ok` means at least one match had nonblank text. A selector timeout can still
+return `ok:false` if time remains to capture the page; the overall deadline rejects. Without a
+selector, ordinary reported HTTP errors reject. If the snapshot looks like a challenge, the
+adapter can open a separate visible page for up to 180,000 ms, then retry the hidden read once.
+User cancellation, timeout or missing Activity during that prompt returns the original snapshot.
+This is bounded interaction, not an automatic solver.
 
 ## Host implementation and limits
 
-Android uses AndroidX document-start and main-frame web messaging. Electron uses per-WebContents CDP injection/evaluation; loadHtml is fulfilled as a document at its real HTTP(S) URL rather than a data URL. Both reject results belonging to retired documents, clean pending operations on close and cap simultaneous pages at four.
+Inject `init({ webview: backend })` using the [WebViewBackend type](../packages/api/src/webview/types.ts)
+from `@nekori/api`. Without a backend the module still resolves but `run` rejects with
+`WEBVIEW_UNAVAILABLE`. NekoriAPI owns [task cleanup](../packages/api/src/webview/api.ts),
+[page commands](../packages/api/src/webview/page.ts) and [browser scripts](../packages/api/src/webview/scripts.ts).
+
+- `open(id, {bootstrap,userAgent?})` creates a hidden page. Install the bootstrap before site scripts.
+- `command(id, command)` handles navigation, evaluation, init scripts and visibility. `waitFor` is
+  implemented in shared code. Return serialized evaluation results with matching request IDs;
+  reject results from a retired document. `load` can report a serialized `{status}`.
+- `onClosed` optionally reports native closure and returns an unsubscribe function. Make `close(id)`
+  safe to repeat, including when timeout or cancellation races native page creation.
+
+Android's `PluginWebViewBackend` requires AndroidX `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER`.
+The Electron host uses per-WebContents CDP injection/evaluation and fulfills `loadHtml` at the
+HTTP(S) document URL. Both hosts cap simultaneous pages at four and clean pending work on close.
 
 Cancellation stops managed waits and closes the native resource; it is not a hard interruption guarantee for arbitrary JS/WASM or plugin callback code. No request interception, popup API, browser contexts, iframe automation or Playwright actionability layer is included.
 
 ## Validation
 
-Core lifecycle tests cover callback-independent cleanup, late creation, user cancellation and expired handles. The Electron integration uses real Chromium through the actual runtime and exercises DOM/init ordering, Promise evaluation, WASM, real origins, CSP, redirects, show/hide, script/result failures, predicate timeouts, navigation, cancellation and the LNReader adapter. Android compilation does not establish phone behavior; execute the app's PluginWebViewRuntimeTest and Template's four WebView chapters on a real device.
+- **NekoriAPI:** `pnpm test` includes the [lifecycle tests](../packages/api/tests/webview-lifecycle.test.mjs)
+  for callback-independent cleanup, late creation, cancellation, expired handles and missing backends.
+- **nekori-plugins:** `npm run test:webview` runs the Chromium integration covering DOM/init order,
+  async evaluation, WASM, navigation, visibility, errors, cancellation and LNReader adaptation.
+- **Android:** verify `PluginWebViewRuntimeTest` on a real device. The Vietnamese `Template` source's
+  four WebView chapters exercise delayed DOM, WASM, interactive show/hide and a configured HTTPS URL.
 
-## Uncommitted local development
-
-Build this package, then in the Android checkout run `node js-runtime/use-local-api.mjs X:/src/NekoriAPI/packages/api` and build the APK. This copies a development snapshot into the installed package without changing Git pins or lockfiles. Reinstall dependencies to restore the release artifact. The Electron checkout uses `npm run dev:local-api` for this explicit local mode.
+See [local consumer development](../README.md#local-consumer-development) to test local API edits.
