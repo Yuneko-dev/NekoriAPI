@@ -5,7 +5,6 @@ export type {
   StorageBindings,
 } from './runtime/types';
 export const NEKORI_API_VERSION = 3;
-
 export {
   normalizeCatalog,
   normalizeCatalogMetadata,
@@ -17,4 +16,5 @@ export type {
   LoadedSource,
   RuntimeMetadata,
 } from './runtime/loaded-source';
+export { normalizeThumbnailAspectRatio } from './sdk/chapter-thumbnails';
 export type * from './webview/types';

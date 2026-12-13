@@ -1,3 +1,4 @@
+import { normalizeThumbnailAspectRatio } from '../sdk/chapter-thumbnails';
 import type {
   Chapter,
   ChapterPage,
@@ -25,6 +26,11 @@ export function validateChapter(value: unknown): asserts value is Chapter {
   text(value.path, 'Chapter path');
   text(value.title, 'Chapter title');
   optionalText(value.cover, 'Chapter cover');
+  if (value.coverAspectRatio !== undefined) {
+    if (value.cover === undefined)
+      throw new Error('Chapter cover aspect ratio requires a cover');
+    normalizeThumbnailAspectRatio(value.coverAspectRatio);
+  }
   optionalText(value.page, 'Chapter volume label');
   if (value.contentType !== undefined)
     member(
@@ -69,6 +75,7 @@ export function validateDetails(
   for (const name of ['alternativeNames', 'authors', 'artists', 'genres'])
     if (details[name] !== undefined) stringArray(details[name], name);
   optionalText(details.summary, 'Work summary');
+  if (details.banner !== null) optionalText(details.banner, 'Work banner');
   if (details.status !== undefined)
     member(details.status, Object.values(WorkStatus), 'work status');
   if (details.statusLabel !== undefined) {

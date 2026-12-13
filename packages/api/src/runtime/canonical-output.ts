@@ -20,6 +20,7 @@ import {
   validateWorkPage,
   type Work,
 } from '../sdk';
+import { normalizeThumbnailAspectRatio } from '../sdk/chapter-thumbnails';
 
 /** Validators establish the contract; projections stop authored extras crossing the host boundary. */
 function pick(value: any, keys: readonly string[]): any {
@@ -55,6 +56,13 @@ export function chapter(value: Chapter, volume = false): Chapter {
       'releasedAt',
       'releaseLabel',
     ]),
+    ...(value.coverAspectRatio === undefined
+      ? {}
+      : {
+          coverAspectRatio: normalizeThumbnailAspectRatio(
+            value.coverAspectRatio,
+          ),
+        }),
     ...(value.scanlators
       ? { scanlators: projectArray(value.scanlators, item => item) }
       : {}),
@@ -66,6 +74,7 @@ export function details(value: Details): Details {
     ...work(value),
     ...pick(value, [
       'summary',
+      'banner',
       'status',
       'statusLabel',
       'ratingOutOfFive',

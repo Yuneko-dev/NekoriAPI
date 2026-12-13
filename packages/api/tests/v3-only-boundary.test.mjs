@@ -121,6 +121,7 @@ test('the root exports and RPC allowlist contain only the frozen canonical contr
       'init',
       'normalizeCatalog',
       'normalizeCatalogMetadata',
+      'normalizeThumbnailAspectRatio',
     ].sort(),
   );
   const runtime = init();

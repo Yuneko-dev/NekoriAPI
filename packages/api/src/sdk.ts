@@ -15,6 +15,7 @@ export * from './schema/manifest';
 export * from './schema/schema';
 export * from './schema/values';
 export * from './sdk/cancellation';
+export * from './sdk/chapter-thumbnails';
 export * from './sdk/content-types';
 export * from './sdk/context-types';
 export * from './sdk/delay';

@@ -31,6 +31,8 @@ export interface Work {
   readonly contentType?: ContentType;
 }
 export interface WorkMetadata extends Work {
+  /** Source banner URL. Null explicitly clears an earlier banner. */
+  readonly banner?: string | null;
   readonly alternativeNames?: readonly string[]; // Never delimiter-split these entries.
   readonly summary?: string;
   readonly authors?: readonly string[];
@@ -42,6 +44,8 @@ export interface WorkMetadata extends Work {
   readonly ratingOutOfFive?: number; // Native rating persistence/display is still TODO.
 }
 export interface Chapter {
+  /** Width / height for cover; defaults to 1 and hosts display it within 0.5..2. */
+  readonly coverAspectRatio?: number;
   readonly path: Path;
   readonly title: string;
   readonly cover?: string;

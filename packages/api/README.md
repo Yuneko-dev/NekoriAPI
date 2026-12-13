@@ -231,6 +231,12 @@ Native custom homepage/richer widgets, setting lifetimes, permissions enforcemen
 explicit chapter origin/document-start, native cancellation/generations/drain, HBC and Windows/Electron hosting
 remain incomplete. Local operation scopes do not establish native cancellation or device acceptance.
 
+## Chapter thumbnails and banners
+
+Chapter `cover` remains an optional image URL. Optional `coverAspectRatio` is width / height, must be positive and finite, and requires a cover. Canonical output clamps it to 0.5..2; omission keeps existing payloads unchanged and hosts use 1. The pure `normalizeThumbnailAspectRatio` helper is exported from the root and plugin SDK.
+
+Details may include `banner?: string | null`; null explicitly clears a previous banner. Android's banner rendering and chapter content-access states remain TODO. Thumbnail metadata is separate from chapter HTML and does not grant access or change checkpoint/download policy.
+
 ## Plugin WebView
 
 The eight-operation browser capability and LNReader fetchViaWebview adapter are documented in [WebView API](../../docs/webview.md). Hosts inject a native backend; common logic remains in this package.
