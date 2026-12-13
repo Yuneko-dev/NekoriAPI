@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import init from '../src/index.ts';
-import { legacySource } from './plugin-fixtures.mjs';
+import { legacySource, v3Source } from './plugin-fixtures.mjs';
 import { LegacyPagination } from '../src/adapters/legacy-pagination.ts';
 
 const call = (runtime, method, args = {}) =>
@@ -337,4 +337,48 @@ test('legacy submitted canonical exclusion filters become the original wrapped p
     include: ['a'],
     exclude: [],
   });
+});
+
+test('V3 and legacy filters retain grouped option keys, order and include/exclude selections', async () => {
+  const options = [
+    { label: 'Action', value: '1' },
+    { label: 'Adapted to Anime', value: '49' },
+    { label: 'Adventure', value: '2' },
+  ];
+  const defaults = { tags: [], genres: { include: [], exclude: [] } };
+  const choices = [
+    { key: 'tags', type: 'checkbox', label: 'Tags', options, defaultValue: defaults.tags },
+    { key: 'genres', type: 'xcheckbox', label: 'Thể loại', options, defaultValue: defaults.genres },
+  ];
+  const selected = { tags: ['2'], genres: { include: ['49'], exclude: ['1'] } };
+  const runtime = init();
+  // A layout group preserves child definitions, but adds no key to search values.
+  const definitions = [{ type: 'group', label: 'Filters', children: choices }];
+  const source = await runtime.load('fixture', v3Source({
+    methods: `async getFilters() { return ${JSON.stringify(definitions)}; },`,
+  }));
+  assert.deepEqual(await source.filters(), { definitions, values: defaults });
+  const page = await source.search({ query: 'book', page: 1, filters: selected });
+  assert.deepEqual(JSON.parse(page.items[0].title).filters, selected);
+
+  for (const version of [undefined, 1, 2]) {
+    const legacy = init();
+    await legacy.load('legacy', `module.exports.default = {
+      id: 'legacy', name: 'Legacy', version: '1', site: 'https://example.org',
+      ${version ? 'isNekoriPlugin:true,minApiVersion:' + version + ',' : ''}
+      filters: {
+        tags: { type: 'Checkbox', label: 'Tags', options: ${JSON.stringify(options)}, value: [] },
+        genres: { type: 'XCheckbox', label: 'Thể loại', options: ${JSON.stringify(options)}, value: { include: [] } },
+      },
+      popularNovels(page, { filters }) {
+        return page === 1 ? [{ path: 'book', name: JSON.stringify(filters) }] : [];
+      }
+    };`);
+    assert.deepEqual(await call(legacy, 'filters'), { definitions: choices, values: defaults });
+    const result = await call(legacy, 'search', { query: '', page: 1, filters: selected });
+    assert.deepEqual(JSON.parse(result.items[0].title), {
+      tags: { type: 'Checkbox', label: 'Tags', options, value: selected.tags },
+      genres: { type: 'XCheckbox', label: 'Thể loại', options, value: selected.genres },
+    });
+  }
 });

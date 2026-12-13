@@ -54,6 +54,13 @@ not resolve the filter schema. Explicit submissions receive validated values wit
 in. Homepage cards are independent actions. The legacy adapter maps filter-only submissions to
 `popularNovels` and preserves the old two-argument keyword search.
 
+**Checkbox option groups.** Render each `InputType.Checkbox` or `InputType.XCheckbox` filter as
+one expandable group of choices under its label, not as unrelated fields. A checkbox group
+stores one array of option values; an excludable group stores one `{include, exclude}` pair
+of arrays. Use the same controls for legacy `Checkbox` and `XCheckbox` after adaptation.
+Searching within a long group or collapsing it must not clear hidden choices. `InputType.Group`
+instead groups multiple fields for layout: it has `children` but no key or value of its own.
+
 Handles keep runtime keys private. A handle becomes unusable after removal or replacement.
 `metadata` records the initial snapshot; `runtime.call('plugin.metadata',{id,key?})` resolves current
 settings and base URL again. There is no public raw plugin, evaluator, legacy DTO alias or direct
