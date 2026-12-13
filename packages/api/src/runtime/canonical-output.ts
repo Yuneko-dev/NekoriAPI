@@ -53,6 +53,7 @@ export function chapter(value: Chapter, volume = false): Chapter {
       'contentType',
       'number',
       'releasedAt',
+      'releaseLabel',
     ]),
     ...(value.scanlators
       ? { scanlators: projectArray(value.scanlators, item => item) }
@@ -63,7 +64,13 @@ export function chapter(value: Chapter, volume = false): Chapter {
 export function details(value: Details): Details {
   const result = {
     ...work(value),
-    ...pick(value, ['summary', 'status', 'ratingOutOfFive', 'layout']),
+    ...pick(value, [
+      'summary',
+      'status',
+      'statusLabel',
+      'ratingOutOfFive',
+      'layout',
+    ]),
     chapters: projectArray(value.chapters, item =>
       chapter(item, value.layout === ChapterLayout.Volume),
     ),

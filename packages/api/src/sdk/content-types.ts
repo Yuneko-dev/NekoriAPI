@@ -37,6 +37,8 @@ export interface WorkMetadata extends Work {
   readonly artists?: readonly string[];
   readonly genres?: readonly string[];
   readonly status?: WorkStatus;
+  /** Display-only text for a source-specific status; requires WorkStatus.Unknown. */
+  readonly statusLabel?: string;
   readonly ratingOutOfFive?: number; // Native rating persistence/display is still TODO.
 }
 export interface Chapter {
@@ -47,6 +49,8 @@ export interface Chapter {
   readonly number?: number;
   /** RFC3339 profile: 0001..9999, exact .SSS, Z or known numeric timezone. */
   readonly releasedAt?: string;
+  /** Display-only text when the source has no known instant; never used for sorting. */
+  readonly releaseLabel?: string;
   readonly scanlators?: readonly string[];
   readonly page?: string; // VOLUME LABEL only. App groups the complete chapter list.
 }

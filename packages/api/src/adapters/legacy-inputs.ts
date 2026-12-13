@@ -50,6 +50,8 @@ export function legacyInputs(
     // Historical Switch settings sometimes used the empty string for "off".
     if (kind === 'setting' && type === InputType.Switch && defaultValue === '')
       defaultValue = false;
+    // Published LNReader checkbox filters use '' for an empty selection.
+    if (type === InputType.Checkbox && defaultValue === '') defaultValue = [];
     if (type === InputType.XCheckbox)
       defaultValue = {
         include: defaultValue?.include ?? [],

@@ -485,10 +485,14 @@ export function init(host: HostBindings = {}) {
         throw new Error('Plugin capabilities are not initialized');
       return value.policy;
     };
+    // CommonJS dependencies may be imported before the exported source declares its format.
+    let nekori = host.v3Only === true;
+    const isLNReader = () => !nekori;
     const modules =
       typeof host.modules === 'function'
         ? host.modules({
             fetch: imported.fetch,
+            isLNReader,
             assertActive,
             getRequestPolicy,
             createCookies: native =>
@@ -500,7 +504,10 @@ export function init(host: HostBindings = {}) {
         : host.modules;
     const scopedStorage = {
       ...storage,
-      module: (runtimeKey: string, scopeOptions?: { depth?: number }) => {
+      module: (
+        runtimeKey: string,
+        scopeOptions?: Parameters<typeof storage.module>[1],
+      ) => {
         assertActive();
         const original = storage.module(runtimeKey, scopeOptions);
         return {
@@ -509,11 +516,22 @@ export function init(host: HostBindings = {}) {
         };
       },
     };
-    value.bindings = { ...bindings, modules, storage: scopedStorage };
+    value.bindings = {
+      ...bindings,
+      modules,
+      storage: scopedStorage,
+      isLNReader,
+    };
     try {
-      const raw = evaluateSource(code, key, value.bindings);
+      const raw = evaluateSource(code, key, value.bindings, () => {
+        nekori = true;
+      });
       if (validateId && raw.id !== id) throw new Error('Plugin id mismatch');
       const apiVersion = raw.apiVersion;
+      nekori ||=
+        apiVersion !== undefined ||
+        raw.minApiVersion !== undefined ||
+        raw.isNekoriPlugin === true;
       if ((host.v3Only || apiVersion !== undefined) && apiVersion !== 3)
         throw new Error('Unsupported plugin API version');
       const legacy =

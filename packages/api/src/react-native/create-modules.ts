@@ -1,5 +1,4 @@
 import { load } from 'cheerio';
-import dayjs from 'dayjs';
 import {
   decode as decodeHtmlEntities,
   encode as encodeHtmlEntities,
@@ -9,6 +8,7 @@ import { Buffer } from 'react-native-nitro-buffer';
 import NodeCrypto from 'react-native-quick-crypto';
 import { decode, encode } from 'urlencode';
 
+import dayjs from '../legacy/dayjs';
 import { isUrlAbsolute } from '../legacy/is-absolute-url';
 import {
   type CookieCapabilityBindings,
@@ -62,6 +62,7 @@ export function createReactNativeModules(bindings: ModuleBindings) {
   const { fetchApi, fetchText, fetchProto } = createFetchHelpers(
     getUserAgent,
     fetchDelegate,
+    bindings.isLNReader,
   );
   const packages: Record<string, unknown> = {
     htmlparser2: { Parser },

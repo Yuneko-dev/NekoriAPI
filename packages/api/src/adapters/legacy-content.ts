@@ -13,6 +13,7 @@ import {
   validateChapterPage,
   validateDetails,
   type Work,
+  WorkStatus,
 } from '../sdk';
 import { normalizeLegacyHtml } from './legacy-html';
 import { legacyReleaseTime } from './legacy-release-time';
@@ -40,7 +41,6 @@ export function legacyChapters(
   volume = false,
 ): Chapter[] {
   return chapters.map((chapter, index) => {
-    const { releasedAt } = legacyReleaseTime(chapter.releaseTime);
     return {
       path: chapter.path,
       title: chapter.name ?? chapter.title ?? `Chapter ${index + 1}`,
@@ -51,7 +51,7 @@ export function legacyChapters(
       ...(chapter.chapterNumber !== undefined
         ? { number: chapter.chapterNumber }
         : {}),
-      ...(releasedAt !== undefined ? { releasedAt } : {}),
+      ...legacyReleaseTime(chapter.releaseTime),
       ...(chapter.scanlator
         ? {
             scanlators:
@@ -67,17 +67,13 @@ export function legacyChapters(
     };
   });
 }
-async function legacyDetails(
-  plugin: LegacyPlugin,
-  path: string,
-): Promise<Details> {
-  const paged = typeof plugin.parsePage === 'function';
-  const value = normalizePluginNovel(
-    plugin.id,
-    await plugin.parseNovel(path),
-    paged,
-  );
-  return normalizedDetails(value, paged);
+function legacyStatus(value: unknown) {
+  if (typeof value !== 'string' || !value.trim()) return {};
+  const known = Object.values(WorkStatus).find(status => status === value);
+  // LNReader translates only exact enum strings; other labels are displayed verbatim.
+  return known
+    ? { status: known }
+    : { status: WorkStatus.Unknown, statusLabel: value };
 }
 function normalizedDetails(
   value: ReturnType<typeof normalizePluginNovel>,
@@ -118,7 +114,7 @@ function normalizedDetails(
         }
       : {}),
     ...(value.rating !== undefined ? { ratingOutOfFive: value.rating } : {}),
-    ...(value.status !== undefined ? { status: value.status } : {}),
+    ...legacyStatus(value.status),
     layout: paged
       ? ChapterLayout.Paged
       : volume
@@ -178,13 +174,25 @@ export class LegacyContent {
   private readonly pages = new Map<string, Map<number, Chapter[]>>();
   constructor(private readonly plugin: LegacyPlugin) {}
   async details(path: string, context = 'background'): Promise<Details> {
-    if (typeof this.plugin.parsePage !== 'function')
-      return legacyDetails(this.plugin, path);
-    const value = normalizePluginNovel(
-      this.plugin.id,
-      await this.plugin.parseNovel(path),
-      true,
-    );
+    const raw = await this.plugin.parseNovel(path);
+    const hasPage = typeof this.plugin.parsePage === 'function';
+    // LNReader also uses parsePage to recover flat lists or named volumes.
+    const paged =
+      hasPage && raw.totalPages !== undefined && raw.totalPages !== 0;
+    const value = normalizePluginNovel(this.plugin.id, raw, paged);
+    const cacheKey = JSON.stringify([context, path]);
+    if (!paged) {
+      this.pages.delete(cacheKey);
+      if (hasPage && !value.chapters.length) {
+        const first = await this.plugin.parsePage(path, '1');
+        value.chapters = normalizePluginChapters(
+          this.plugin.id,
+          first.chapters,
+          'parsePage',
+        );
+      }
+      return normalizedDetails(value, false);
+    }
     const details = normalizedDetails(value, true);
     validateDetails(details);
     const groups = new Map<number, Chapter[]>();
@@ -196,7 +204,7 @@ export class LegacyContent {
       items.push(details.chapters[index]);
       groups.set(page, items);
     }
-    this.remember(JSON.stringify([context, path]), groups);
+    this.remember(cacheKey, groups);
     if (!groups.has(1)) {
       // A different initially supplied page cannot stand in for source page one.
       // Preserve the other groups if this request fails, but never cache a failed empty page.

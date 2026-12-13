@@ -195,7 +195,7 @@ test('legacy details retain opaque dates and paged source hints separately from 
     path: details.path,
     page: 7,
   });
-  assert.deepEqual(cached.chapters, [{ path: 'c', title: 'Chapter' }]);
+  assert.deepEqual(cached.chapters, [{ path: 'c', title: 'Chapter', releaseLabel: 'yesterday' }]);
   const page = await call(runtime, 'getChapterPage', {
     path: details.path,
     page: 11,

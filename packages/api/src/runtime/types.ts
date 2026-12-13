@@ -18,6 +18,7 @@ export interface StorageCommitPreview {
 }
 export interface ModuleCapabilities {
   readonly fetch: typeof fetch;
+  readonly isLNReader?: () => boolean;
   createCookies(bindings: CookieCapabilityBindings): CookieFacade;
   assertActive(): void;
   getRequestPolicy(): {
@@ -41,7 +42,7 @@ export interface StorageBindings {
   hydrate(id: string, key: string): void | Promise<void>;
   module(
     key: string,
-    options?: { depth?: number },
+    options?: { depth?: number; isLNReader?: () => boolean },
   ): { storage: PluginStorage; [name: string]: unknown };
   flush(
     key: string,
@@ -88,4 +89,7 @@ export interface LoadOptions {
   languageDirectory?: string;
   artifactId?: string;
 }
-export type RuntimeBindings = HostBindings & { storage: StorageBindings };
+export type RuntimeBindings = HostBindings & {
+  storage: StorageBindings;
+  isLNReader?: () => boolean;
+};

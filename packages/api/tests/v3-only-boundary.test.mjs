@@ -239,7 +239,7 @@ test('generic document storage capability stays outside source identity', async 
   );
   assert.equal('webStorageUtilized' in runtime.get('legacy').metadata, false);
 });
-test('private initial legacy page groups remain reachable without leaking page hints or release labels', async () => {
+test('private legacy page groups expose display labels without leaking source page hints', async () => {
   const runtime = init();
   await runtime.load(
     'paged',
@@ -254,7 +254,7 @@ test('private initial legacy page groups remain reachable without leaking page h
   assert.deepEqual(details.chapters, [{ path: '//p1//#raw', title: 'One' }]);
   assert.deepEqual(
     (await source.getChapterPage({ path: details.path, page: 3 })).chapters,
-    [{ path: '//p3//#raw', title: 'Three' }],
+    [{ path: '//p3//#raw', title: 'Three', releaseLabel: '3 days ago' }],
   );
   assert.deepEqual(
     (await source.getChapterPage({ path: details.path, page: 2 })).chapters,

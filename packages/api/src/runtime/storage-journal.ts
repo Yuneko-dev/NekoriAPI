@@ -35,8 +35,9 @@ type State = {
   mutations: Mutation[];
   hostState?: JsonValue;
   discarded: Set<string>;
-  local: Record<string, string>;
-  session: Record<string, string>;
+  local?: Record<string, string>;
+  session?: Record<string, string>;
+  isLNReader?: () => boolean;
 };
 
 export function jsonEqual(a: unknown, b: unknown): boolean {
@@ -56,7 +57,8 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
 function keyString(key: unknown): asserts key is string {
   if (typeof key !== 'string') throw new Error('Storage key must be a string');
 }
-function web(value: string): Record<string, string> {
+function web(value: unknown): Record<string, string> | undefined {
+  if (typeof value !== 'string') return undefined;
   try {
     const parsed = JSON.parse(value);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
@@ -109,7 +111,12 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
   };
   function expire(value: State, key: string, depth: number) {
     const entry = value.values.get(key);
-    if (entry?.expires !== undefined && entry.expires <= Date.now()) {
+    if (
+      entry?.expires !== undefined &&
+      (value.isLNReader?.()
+        ? entry.expires !== 0 && entry.expires < Date.now()
+        : entry.expires <= Date.now())
+    ) {
       value.values.delete(key);
       value.mutations.push({
         wire: { type: 'delete', key },
@@ -118,9 +125,15 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
       });
     }
   }
-  function module(key: string, options: { depth?: number } = {}) {
+  function module(
+    key: string,
+    options: NonNullable<Parameters<StorageBindings['module']>[1]> = {},
+  ) {
     const value = state(key),
       depth = options.depth ?? 0;
+    if (options.isLNReader) value.isLNReader = options.isLNReader;
+    const documentSnapshot = (data: Record<string, string> | undefined) =>
+      data ? { ...data } : options.isLNReader?.() ? undefined : {};
     const storage = {
       get(name: string, raw = false) {
         keyString(name);
@@ -140,7 +153,10 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
       },
       set(name: string, input: JsonValue | undefined, expires?: Date | number) {
         keyString(name);
-        if (input == null) {
+        if (
+          input === undefined ||
+          (input === null && !options.isLNReader?.())
+        ) {
           storage.delete(name);
           return;
         }
@@ -181,7 +197,8 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
         });
       },
       getAllKeys() {
-        for (const name of value.values.keys()) expire(value, name, depth);
+        if (!options.isLNReader?.())
+          for (const name of value.values.keys()) expire(value, name, depth);
         return [...value.values.keys()];
       },
       clearAll() {
@@ -195,8 +212,8 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
     } as PluginStorage;
     return {
       storage,
-      localStorage: { get: () => value.local },
-      sessionStorage: { get: () => value.session },
+      localStorage: { get: () => documentSnapshot(value.local) },
+      sessionStorage: { get: () => documentSnapshot(value.session) },
     };
   }
   async function flush(
@@ -209,7 +226,9 @@ export function createStorageJournal(host: StorageHost): StorageBindings {
     const write = previous
       .catch(() => undefined)
       .then(async () => {
-        for (const name of value.values.keys()) expire(value, name, 0);
+        // LNReader keeps expired keys listed until the plugin reads them.
+        if (!value.isLNReader?.())
+          for (const name of value.values.keys()) expire(value, name, 0);
         const batch = value.mutations
           .splice(0)
           .filter(item => !item.owner || !value.discarded.has(item.owner));

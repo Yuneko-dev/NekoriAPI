@@ -5,10 +5,41 @@ export function evaluateSource(
   code: string,
   key: string,
   bindings: RuntimeBindings,
+  onNekoriImport: () => void,
 ): LegacyPlugin {
+  let evaluating = true;
   const requireModule = (name: string): unknown => {
-    if (name === '@libs/storage') return bindings.storage.module(key);
-    if (name === '@nekori/api/plugin' || name === '@nekori/plugin') return sdk;
+    if (name === '@libs/storage') {
+      const { isLNReader } = bindings;
+      const module = () => bindings.storage.module(key, { isLNReader });
+      const storage = module().storage;
+      const snapshot = (name: 'localStorage' | 'sessionStorage') => ({
+        get: () => (module()[name] as { get(): unknown })?.get(),
+      });
+      return {
+        storage: {
+          ...storage,
+          get(name: string, raw = false) {
+            if (!raw || !isLNReader?.()) return storage.get(name, raw);
+            const item = storage.get(name, true);
+            if (!item) return undefined;
+            return {
+              created: item.created.toISOString(),
+              value: item.value,
+              ...(item.expires === undefined
+                ? {}
+                : { expires: item.expires.getTime() }),
+            };
+          },
+        },
+        localStorage: snapshot('localStorage'),
+        sessionStorage: snapshot('sessionStorage'),
+      };
+    }
+    if (name === '@nekori/api/plugin' || name === '@nekori/plugin') {
+      if (evaluating) onNekoriImport();
+      return sdk;
+    }
     const value =
       typeof bindings.modules === 'function'
         ? undefined
@@ -26,6 +57,7 @@ export function evaluateSource(
       key,
     )}.js`,
   )(requireModule, {}) as unknown;
+  evaluating = false;
   if (!result || (typeof result !== 'object' && typeof result !== 'function'))
     throw new Error(`Plugin "${key}" evaluated but exported no default`);
   return result as LegacyPlugin;

@@ -12,6 +12,8 @@ export class LegacyPagination {
     string,
     { expires: number; items: Work[] }
   >();
+  constructor(private readonly probeShortPages = true) {}
+
   async page(
     handler: string,
     payload: unknown,
@@ -46,7 +48,8 @@ export class LegacyPagination {
     };
     const items = await read(page);
     if (!items.length) return { items, hasNextPage: false };
-    if (items.length >= 20) return { items, hasNextPage: true };
+    if (!this.probeShortPages || items.length >= 20)
+      return { items, hasNextPage: true };
     try {
       const next = await read(page + 1);
       this.cache.set(key(page + 1), {

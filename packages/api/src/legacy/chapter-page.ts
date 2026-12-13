@@ -97,7 +97,7 @@ export const normalizePluginNovel = (
     totalPages: paged ? totalPages : 0,
     chapters: normalizePluginChapters(
       pluginId,
-      novel.chapters,
+      novel.chapters === undefined ? [] : novel.chapters,
       'parseNovel',
       paged ? { defaultPage: '1', validateNumeric: true } : undefined,
     ),

@@ -42,6 +42,11 @@ export function validateChapter(value: unknown): asserts value is Chapter {
     (typeof value.releasedAt !== 'string' || !isReleasedAt(value.releasedAt))
   )
     throw new Error('Invalid chapter releasedAt timestamp');
+  if (value.releaseLabel !== undefined) {
+    text(value.releaseLabel, 'Chapter release label', true);
+    if (value.releasedAt !== undefined)
+      throw new Error('A chapter cannot have both releasedAt and releaseLabel');
+  }
   if (value.scanlators !== undefined)
     stringArray(value.scanlators, 'Chapter scanlators');
 }
@@ -66,6 +71,11 @@ export function validateDetails(
   optionalText(details.summary, 'Work summary');
   if (details.status !== undefined)
     member(details.status, Object.values(WorkStatus), 'work status');
+  if (details.statusLabel !== undefined) {
+    text(details.statusLabel, 'Work status label', true);
+    if (details.status !== WorkStatus.Unknown)
+      throw new Error('A work status label requires the Unknown status');
+  }
   if (
     details.ratingOutOfFive !== undefined &&
     (typeof details.ratingOutOfFive !== 'number' ||

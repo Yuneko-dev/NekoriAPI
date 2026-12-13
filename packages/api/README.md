@@ -102,8 +102,9 @@ Pages are independent positive 1-based numbers with explicit boolean `hasNextPag
 The old `eval`, `popularNovels`, `searchNovels`, `parseNovel`, `parsePage`, `parseChapter`,
 `storageGet`, `storageSet` and `webStorageSet` RPCs reject. There is no public `.evaluate` escape hatch.
 
-Canonical work rows use `title`; details use arrays and an explicit `layout`. Chapters use `title`,
-`number`, optional ISO `releasedAt` and `scanlators`; chapter pages return `{chapters}`. Chapter
+Canonical work rows use `title`; details use arrays and an explicit `layout`. A source-specific status is
+represented as `status: 'Unknown'` with an optional verbatim, display-only `statusLabel`. Chapters use `title`,
+`number`, optional ISO `releasedAt` or a display-only `releaseLabel`, and `scanlators`; chapter pages return `{chapters}`. Chapter
 content uses `state`, `contentType`, `html`, `message` and cache/prefetch policy. No result contains
 `compatibility`, `sourcePage`, `releaseText` or source-format flags. Filter input values are plain
 canonical values; reconstruction of legacy `{type,value}` wrappers is private to the adapter.
@@ -175,17 +176,20 @@ Without that explicit declaration, legacy bundles retain the historical Latest a
 does not inspect code or infer support from an ID or version. Authored V3 bundles declare their own
 homepage actions.
 
-Legacy short browse/search pages probe the next page to produce canonical boolean pagination.
+LNReader browse/search requests only the current page, returning `hasNextPage: true` until the source
+returns an empty list. Original Nekori v1/v2 short pages probe the next page to determine this flag.
 Full pages (20+) return true, empty pages false; probe failure is conservative and cancellation
 propagates. Exact handler/payload/page probe cache entries expire after sixty seconds, bounded to five.
 Authored `hasNextPage:false` never probes.
 
 Initial legacy paged chapter groups stay in an internal cache. Canonical details expose page one;
 `getChapterPage` retrieves other supplied groups or requests the source page. Numeric page hints are
-never public volume labels. If initial groups omit page one, details fetches source page one rather
+never public volume labels. A legacy `parsePage` method alone does not imply pagination: complete lists
+and named volumes remain intact when `totalPages` is absent or zero. An empty initial list may be
+recovered with `parsePage(path, '1')`. If initial paged groups omit page one, details fetches it rather
 than relabeling a later group; failed requests never become cached empty successes. Dates use only
 existing Day.js validity/conversion matching LNReader; valid dates become strict ISO UTC, invalid or
-relative prose has no `releasedAt`. Any retained source text stays private. No date dependency or
+relative prose is preserved as a display-only `releaseLabel`, never as a timestamp. No date dependency or
 relative-date inference is added. Zone-less dates retain Day.js local-time semantics; UTC output
 does not imply the source supplied a timezone.
 Legacy checkpoints with missing/blank messages receive `Chapter requires interaction`; HTML is preserved and

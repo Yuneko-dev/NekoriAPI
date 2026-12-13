@@ -19,6 +19,7 @@ export interface ProtoRequestInit {
 export function createFetchHelpers(
   getUserAgent: () => string,
   fetchDelegate: typeof fetch,
+  isLNReader?: () => boolean,
 ) {
   const makeInit = (init?: FetchInit) => {
     const defaultHeaders = {
@@ -71,10 +72,22 @@ export function createFetchHelpers(
     try {
       const res = await fetchDelegate(url, init as RequestInit);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const arrayBuffer = await res.arrayBuffer();
-      const decoder = new TextDecoder(encoding);
-      const result = decoder.decode(arrayBuffer);
-      return result;
+      // Hermes TextDecoder does not cover legacy charsets such as Lewen's GBK.
+      if (
+        encoding &&
+        !/^utf-?8$/i.test(encoding.trim()) &&
+        typeof FileReader !== 'undefined'
+      ) {
+        const blob = await res.blob();
+        return await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reader.onabort = () =>
+            reject(reader.error ?? new Error('Could not decode response'));
+          reader.readAsText(blob, encoding);
+        });
+      }
+      return new TextDecoder(encoding).decode(await res.arrayBuffer());
     } catch (e) {
       console.error(`fetchText failed for ${url}:`, e);
       return '';
@@ -89,7 +102,8 @@ export function createFetchHelpers(
     config: ProtoRequestInit,
     url: string,
     init?: FetchInit,
-  ): Promise<Record<string, unknown>> => {
+  ) => {
+    const lnReader = isLNReader?.() === true;
     init = makeInit(init);
     const root = parseProto(config.proto).root;
     const requestType = root.lookupType(config.requestType);
@@ -102,21 +116,30 @@ export function createFetchHelpers(
     const payload = requestType
       .encode(requestType.create(requestData))
       .finish();
-    const frame = Buffer.allocUnsafe(payload.length + 5);
-    frame[0] = 0;
-    frame.writeUInt32BE(payload.length, 1);
+    const frame = new Uint8Array(payload.length + 5);
+    new DataView(frame.buffer).setUint32(1, payload.length);
     frame.set(payload, 5);
 
+    // RN transports typed arrays as bytes. The string envelope is the older Nekori contract only.
     const headers = new Headers(init.headers);
-    headers.set('Content-Type', 'application/grpc-web+proto');
-    headers.set('X-Binary-Base64', 'true');
-    const response = await fetchDelegate(url, {
-      ...init,
-      method: 'POST',
-      headers,
-      body: frame.toString('base64'),
-    });
-    if (!response.ok) {
+    // Android's network module requires a media type for a binary request.
+    if (!lnReader || !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/grpc-web+proto');
+    }
+    let request: RequestInit;
+    if (lnReader) {
+      request = { method: 'POST', ...init, headers, body: frame };
+    } else {
+      headers.set('X-Binary-Base64', 'true');
+      request = {
+        ...init,
+        method: 'POST',
+        headers,
+        body: Buffer.from(frame.buffer).toString('base64'),
+      };
+    }
+    const response = await fetchDelegate(url, request);
+    if (!lnReader && !response.ok) {
       throw new Error(`fetchProto failed: HTTP ${response.status}`);
     }
 
@@ -142,6 +165,7 @@ export function createFetchHelpers(
         const decoded = responseType.decode(
           bytes.subarray(offset, offset + length),
         );
+        if (lnReader) return decoded;
         return responseType.toObject(decoded, {
           longs: String,
           enums: String,

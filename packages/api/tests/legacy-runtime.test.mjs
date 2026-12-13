@@ -13,7 +13,7 @@ for (const version of [undefined, 1, 2]) {
     const result=await source.homepageAction({action:{type:'popular'},page:8});
     assert.equal(result.items[0].path,'//raw/#legacy');
     assert.deepEqual(storage.module('legacy').storage.get('browse'),{
-      page:9,receiver:'legacy',optional:'undefined',options:{showLatestNovels:false,filters:{title:{type:'Text',value:'default'}}},
+      page:version===undefined?8:9,receiver:'legacy',optional:'undefined',options:{showLatestNovels:false,filters:{title:{type:'Text',value:'default'}}},
     });
     assert.equal(warnings.length,1);assert.match(warnings[0],/unknown module/);
     assert.equal((await source.resolveUrl({path:'//raw/#legacy',kind:'work'})).url,'//raw/#legacy');
@@ -40,9 +40,9 @@ test('source operations and inspection keys isolate persisted settings',async()=
   await runtime.remove('inspect:legacy');await runtime.remove('legacy');await runtime.load('legacy',code);
   assert.equal((await runtime.get('legacy').settings()).values.setting,'installed');
 });
-test('private legacy storage expiry preserves absolute milliseconds and raw Date metadata',async()=>{
+test('private Nekori V2 storage expiry preserves absolute milliseconds and raw Date metadata',async()=>{
   const storage=createMemoryStorage(),runtime=init({storage,warn(){}});
-  const code=legacySource().replace('async parseNovel(path){',`async parseNovel(path){
+  const code=legacySource(2).replace('async parseNovel(path){',`async parseNovel(path){
     storage.set('past','gone',Date.now()-1);storage.set('future',{nested:null},Date.now()+60000);
     const meta=storage.get('future',true);storage.set('expiryEvidence',{past:storage.get('past')??null,created:meta.created instanceof Date,expires:meta.expires instanceof Date,nested:meta.value.nested});`);
   await runtime.load('legacy',code);await runtime.get('legacy').details({path:'w'});

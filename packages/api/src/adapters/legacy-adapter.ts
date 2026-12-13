@@ -55,10 +55,17 @@ export function adaptLegacy(
   // An explicit false opts out; otherwise keep the historical Latest action.
   const hasLatest =
     Object.getOwnPropertyDescriptor(raw, 'supportsLatest')?.value !== false;
-  const pagination = new LegacyPagination();
+  const isLNReader = bindings.isLNReader?.() === true;
+  const pagination = new LegacyPagination(!isLNReader);
   const content = new LegacyContent(raw);
   // Capture the adapter's address once. Legacy methods retain their original receiver.
-  const baseUrl = raw.site;
+  const site = raw.site;
+  // Self-hosted LNReader plugins may declare their address from storage before
+  // the user configures it. An empty base grants no implicit host permission.
+  const baseUrl =
+    site === undefined && isLNReader && 'site' in raw && 'pluginSettings' in raw
+      ? ''
+      : site;
   const browse = ({ ctx, action, page, filters, compatibility }: any) => {
     const options = {
       showLatestNovels: action.type === HomepageType.Latest,

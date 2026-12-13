@@ -6,23 +6,11 @@ export function createMemoryStorage(): StorageBindings {
   const saved = new Map<string, any>();
   return createStorageJournal({
     async loadPluginStorage(id) {
-      return JSON.stringify(
-        saved.get(id) ?? {
-          database: {},
-          localStorage: '{}',
-          sessionStorage: '{}',
-        },
-      );
+      return JSON.stringify(saved.get(id) ?? { database: {} });
     },
     async applyPluginStorageMutation(id, input) {
       const next = JSON.parse(
-        JSON.stringify(
-          saved.get(id) ?? {
-            database: {},
-            localStorage: '{}',
-            sessionStorage: '{}',
-          },
-        ),
+        JSON.stringify(saved.get(id) ?? { database: {} }),
       );
       for (const mutation of JSON.parse(input) as StorageMutation[]) {
         if (mutation.type === 'clear') next.database = {};
