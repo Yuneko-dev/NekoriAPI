@@ -17,6 +17,7 @@ export interface StorageCommitPreview {
   readonly depth: number;
 }
 export interface ModuleCapabilities {
+  readonly enforceHostPermissions?: boolean;
   readonly fetch: typeof fetch;
   readonly isLNReader?: () => boolean;
   createCookies(bindings: CookieCapabilityBindings): CookieFacade;
@@ -76,7 +77,11 @@ export interface HostBindings {
   warn?: (message: string) => void;
   isPrivateSettingKey?: (key: string) => boolean;
   onDeliveryReport?: (report: DeliveryReport) => void;
-  capabilities?: { readonly documentStartJavaScript?: boolean };
+  capabilities?: {
+    readonly documentStartJavaScript?: boolean;
+    /** Optional API/origin checks, off by default. Does not sandbox general networking. */
+    readonly enforceHostPermissions?: boolean;
+  };
   limits?: {
     readonly drainTimeoutMs?: number;
     readonly deliveryTimeoutMs?: number;

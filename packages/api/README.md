@@ -166,7 +166,10 @@ Use `definePlugin` from `@nekori/api/plugin`, with a strict `apiVersion:3` manif
 host permissions, `renderHomepage`, `details`, `chapter` and a registered `HomepageAction` handler.
 Author SDK methods `getFilters`/`getSettings` remain schema definitions, independent of host RPC names.
 Build as CommonJS, keeping `@nekori/api/plugin` external so the evaluator supplies its own SDK instance.
-`hostPermissions` describes requested access; enforcement remains a host TODO.
+`hostPermissions` describes requested access. Cookie/chapter-origin checks are disabled by default;
+`init({ capabilities: { enforceHostPermissions: true } })` opts a host into those limited checks.
+This does not restrict general fetch, XHR or browser networking. Android currently locks its
+Advanced control off pending completion of this optional behavior.
 
 Authored V3 validators remain strict. The legacy adapter privately retains historical receivers,
 getters, optional-module warning/undefined behavior, storage keys and omitted default-filter identity.

@@ -147,6 +147,7 @@ function authorizeCookieDomain(
   url: string,
   value: unknown,
   hostOnly = false,
+  enforceHostPermissions = false,
 ): void {
   const target = httpPermissionTarget(url);
   try {
@@ -165,7 +166,11 @@ function authorizeCookieDomain(
         !target.host.endsWith(`.${domain}`))
     )
       throw new Error();
-    assertHostPermission(rules, `${target.scheme}://${domain}:${target.port}/`);
+    if (enforceHostPermissions)
+      assertHostPermission(
+        rules,
+        `${target.scheme}://${domain}:${target.port}/`,
+      );
   } catch {
     throw new Error('Cookie domain permission denied');
   }
@@ -175,12 +180,16 @@ function authorizeCookieDomain(
 export function createCookiePolicyFacade(
   bindings: CookieCapabilityBindings,
   capabilities: {
+    readonly enforceHostPermissions?: boolean;
     assertActive(): void;
     getRequestPolicy(): CompiledRequestPolicy;
   },
 ): CookieFacade {
+  // TODO(hostPermissions): keep checks opt-in until hosts expose a writable preference.
+  const enforceHostPermissions = capabilities.enforceHostPermissions === true;
   function policy(): CompiledHostPermissions {
     capabilities.assertActive();
+    if (!enforceHostPermissions) return [];
     const value = capabilities.getRequestPolicy();
     if (value.version !== 1 || !Array.isArray(value.rules))
       throw new Error('Invalid cookie request policy');
@@ -189,7 +198,8 @@ export function createCookiePolicyFacade(
   }
   function authorize(rules: CompiledHostPermissions, url: string) {
     capabilities.assertActive();
-    assertHostPermission(rules, url);
+    if (enforceHostPermissions) assertHostPermission(rules, url);
+    else httpPermissionTarget(url);
   }
   async function native<T>(
     operation: () => Promise<T>,
@@ -227,6 +237,7 @@ export function createCookiePolicyFacade(
       prepared.url,
       prepared.domain,
       prepared.hostOnly,
+      enforceHostPermissions,
     );
     capabilities.assertActive();
     // The native mutation may finish after revocation; no rollback is promised.
@@ -264,7 +275,14 @@ export function createCookiePolicyFacade(
         for (let index = 0; index < result.length; index++) {
           const value = cookieRecord(result[index]);
           const domain = value.domain;
-          if (domain !== undefined) authorizeCookieDomain(rules, url, domain);
+          if (domain !== undefined)
+            authorizeCookieDomain(
+              rules,
+              url,
+              domain,
+              false,
+              enforceHostPermissions,
+            );
           entries.push({ value, domain });
         }
       } catch {

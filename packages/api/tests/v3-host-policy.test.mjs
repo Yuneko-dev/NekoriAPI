@@ -41,7 +41,7 @@ test('a cold activation validates the persisted predecessor without relaxing ord
 
 test('host cookie factory enforces the current source policy and closes with it', async () => {
   let cookies, reads = 0;
-  const runtime = init({ v3Only: true, modules: ({ createCookies }) => {
+  const runtime = init({ v3Only: true, capabilities: { enforceHostPermissions: true }, modules: ({ createCookies }) => {
     cookies = createCookies({ async readArray() { reads++; return []; } });
     return { '@nekori/cookie': cookies };
   } });

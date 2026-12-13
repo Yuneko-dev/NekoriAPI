@@ -17,7 +17,9 @@ export function effectiveChapterContent(
   // Project first: validate and authorize the same detached snapshot (including getters).
   record(result, 'Chapter result');
   result = canonicalContent(result);
-  if (result.origin != null) assertHostPermission(permissions, result.origin);
+  // TODO(hostPermissions): hosts may opt in once their permission controls are ready.
+  if (capabilities?.enforceHostPermissions === true && result.origin != null)
+    assertHostPermission(permissions, result.origin);
   if (
     result.injectDocumentStartJavaScript !== undefined &&
     capabilities?.documentStartJavaScript !== true

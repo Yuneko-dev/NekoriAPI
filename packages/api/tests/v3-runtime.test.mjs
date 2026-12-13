@@ -5,7 +5,7 @@ import { rawChapter, rawWork, v3Source } from './plugin-fixtures.mjs';
 
 const call = (runtime, method, args = {}) => runtime.call(`plugin.${method}`, { id: 'fixture', ...args });
 async function load(options) {
-  const runtime = init();
+  const runtime = init({ capabilities: { enforceHostPermissions: true } });
   await runtime.load('fixture', v3Source(options));
   return runtime;
 }

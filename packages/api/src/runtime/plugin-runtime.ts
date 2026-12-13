@@ -491,12 +491,16 @@ export function init(host: HostBindings = {}) {
     const modules =
       typeof host.modules === 'function'
         ? host.modules({
+            enforceHostPermissions:
+              host.capabilities?.enforceHostPermissions === true,
             fetch: imported.fetch,
             isLNReader,
             assertActive,
             getRequestPolicy,
             createCookies: native =>
               createCookiePolicyFacade(native, {
+                enforceHostPermissions:
+                  host.capabilities?.enforceHostPermissions === true,
                 assertActive,
                 getRequestPolicy,
               }),

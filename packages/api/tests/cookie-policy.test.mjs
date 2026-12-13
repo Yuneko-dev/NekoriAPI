@@ -12,6 +12,7 @@ function fixture(patterns = ['https://sub.example.org/*']) {
     prepared: { url, header: 'sid=secret; Path=/books', domain: 'sub.example.org', hostOnly: true, path: '/books' },
   };
   const capabilities = {
+    enforceHostPermissions: true,
     assertActive() { assert.equal(this, capabilities); if (!active) throw new Error('scope closed'); },
     getRequestPolicy() { assert.equal(this, capabilities); return compileRequestPolicy(patterns, url); },
   };
@@ -257,4 +258,24 @@ test('native canonical URL spelling is authorized without changing scope or comm
   assert.deepEqual(events, [['prepareHeader', original, 'sid=original-bytes'], ['commit', state.prepared]]);
   bindings.commit = async () => false;
   assert.equal(await facade.set(url, { name: 'sid', value: 'secret' }), false);
+});
+
+
+test('default and disabled enforcement allow undeclared cookie URLs and parent domains without reading grants', async () => {
+  for (const enforceHostPermissions of [undefined, false]) {
+    const { bindings, capabilities, state, events, close } = fixture([]);
+    const target = 'https://other.example.net/books';
+    state.read = [{ name: 'sid', value: 'parent', domain: '.example.net' }];
+    state.prepared = { url: target, header: 'sid=parent; Domain=example.net', domain: 'example.net', hostOnly: false, path: '/' };
+    capabilities.getRequestPolicy = () => { throw new Error('must not consult grants'); };
+    const facade = createCookiePolicyFacade(bindings, { ...capabilities,
+      enforceHostPermissions, assertActive: () => capabilities.assertActive() });
+    assert.equal((await facade.get(target)).sid.value, 'parent');
+    assert.equal(await facade.set(target, { name: 'sid', value: 'parent', domain: '.example.net' }), true);
+    assert.equal(await facade.setFromResponse(target, 'sid=parent; Domain=example.net'), true);
+    await facade.flush();
+    assert.equal(events.filter(([kind]) => kind === 'commit').length, 2);
+    close();
+    await assert.rejects(facade.get(target), /scope closed/);
+  }
 });

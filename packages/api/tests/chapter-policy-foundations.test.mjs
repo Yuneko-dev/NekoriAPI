@@ -84,7 +84,7 @@ test('empty homepages are legitimate and ordered custom/ordinary entries project
 });
 
 test('both public handles and RPC authorize explicit chapter origins from the same host policy', async () => {
-  const runtime = init();
+  const runtime = init({ capabilities: { enforceHostPermissions: true } });
   const build = mirror => v3Source({
     manifest: { hostPermissions: [] },
     methods: 'async resolveBaseUrl(){return "' + mirror + '/books"},' +
@@ -119,10 +119,23 @@ test('script-only chapters require a capable host and a separately authorized ex
   const path = 'https://cdn.example.org';
   const blocked = await init().load('fixture', code);
   await assert.rejects(blocked.chapter({ path, work: 'work' }), /does not support document-start/);
-  const source = await init({ capabilities: { documentStartJavaScript: true } }).load('fixture', code);
+  const source = await init({ capabilities: { documentStartJavaScript: true, enforceHostPermissions: true } }).load('fixture', code);
   const chapter = await source.chapter({ path, work: 'work' });
   assert.equal(chapter.origin, path);
   assert.equal(chapter.html, '');
   assert.equal(chapter.injectDocumentStartJavaScript, 'window.produce()');
   await assert.rejects(source.chapter({ path: 'https://denied.example', work: 'work' }), /Host permission denied/);
+});
+
+
+test('default and disabled enforcement preserve undeclared chapter origins through public handles and RPC', async () => {
+  for (const enforceHostPermissions of [undefined, false]) {
+    const runtime = init({ capabilities: { enforceHostPermissions } });
+    const source = await runtime.load('fixture', v3Source({ manifest: { hostPermissions: [] },
+      methods: 'async chapter(){return {state:"ready",html:"body",origin:"https://other.example.net"};},' }));
+    assert.equal((await source.chapter({ path: 'chapter', work: 'work' })).origin, 'https://other.example.net');
+    assert.equal((await runtime.call('plugin.chapter', { id: 'fixture', path: 'chapter', work: 'work' })).origin,
+      'https://other.example.net');
+    await runtime.remove('fixture');
+  }
 });
