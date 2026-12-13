@@ -40,10 +40,17 @@ export function evaluateSource(
       if (evaluating) onNekoriImport();
       return sdk;
     }
+    if (name === '@nekori/webview')
+      return Object.freeze({ webview: bindings.webviewApi });
     const value =
       typeof bindings.modules === 'function'
         ? undefined
         : bindings.modules?.[name];
+    if (name === '@libs/fetch')
+      return Object.freeze({
+        ...(value as object | undefined),
+        fetchViaWebview: bindings.fetchViaWebview,
+      });
     if (value === undefined)
       (bindings.warn ?? console.warn)(
         `Plugin "${key}" tried to require unknown module "${name}"`,

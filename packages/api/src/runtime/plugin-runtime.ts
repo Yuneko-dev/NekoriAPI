@@ -4,6 +4,7 @@ import {
   normalizeCatalogMetadata,
 } from '../catalog/normalize';
 import {
+  assertHostPermission,
   compileRequestPolicy,
   snapshotHostPermissions,
 } from '../schema/host-permissions';
@@ -15,6 +16,8 @@ import {
   OperationCancelledError,
 } from '../sdk';
 import { bindOperationStorage } from '../sdk/operation-storage';
+import { createWebViewAPI } from '../webview/api';
+import { createLNReaderWebViewFetch } from '../webview/lnreader';
 import { ChangeDelivery, reportDelivery } from './change-delivery';
 import { createCookiePolicyFacade } from './cookie-policy';
 import { evaluateSource } from './evaluate';
@@ -520,8 +523,22 @@ export function init(host: HostBindings = {}) {
         };
       },
     };
+    const webviewApi = createWebViewAPI(host.webview, {
+      getUserAgent: host.getUserAgent,
+      signal: value.controller.signal,
+      assertActive,
+      requireUrl: url => {
+        if (host.capabilities?.enforceHostPermissions === true)
+          assertHostPermission(getRequestPolicy().rules, url);
+      },
+    });
     value.bindings = {
       ...bindings,
+      webviewApi,
+      fetchViaWebview: createLNReaderWebViewFetch(
+        webviewApi,
+        () => value.resolvedBaseUrl ?? value.runtime?.declaredBaseUrl ?? '',
+      ),
       modules,
       storage: scopedStorage,
       isLNReader,

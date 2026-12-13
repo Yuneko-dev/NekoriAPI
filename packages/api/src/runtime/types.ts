@@ -1,5 +1,7 @@
 import type { CompiledHostPermissions } from '../schema/host-permissions';
 import type { Change, CoreIdentity, JsonValue, PluginStorage } from '../sdk';
+import type { createLNReaderWebViewFetch } from '../webview/lnreader';
+import type { WebViewAPI, WebViewBackend } from '../webview/types';
 import type { CookieCapabilityBindings, CookieFacade } from './cookie-policy';
 
 export interface RuntimeCallOptions {
@@ -67,6 +69,7 @@ export interface StorageBindings {
   ): void | Promise<void>;
 }
 export interface HostBindings {
+  webview?: WebViewBackend;
   /** Refuse authored legacy bundles before adaptation (e.g. a V3 developer client). */
   readonly v3Only?: boolean;
   storage?: StorageBindings;
@@ -95,6 +98,8 @@ export interface LoadOptions {
   artifactId?: string;
 }
 export type RuntimeBindings = HostBindings & {
+  webviewApi?: WebViewAPI;
+  fetchViaWebview?: ReturnType<typeof createLNReaderWebViewFetch>;
   storage: StorageBindings;
   isLNReader?: () => boolean;
 };

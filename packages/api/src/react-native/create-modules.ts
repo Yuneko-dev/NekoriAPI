@@ -115,12 +115,6 @@ export function createReactNativeModules(bindings: ModuleBindings) {
       ContentType: PluginContentType,
       ContentWarning: PluginContentWarning,
     },
-    '@nekori/webview': {
-      solveCloudflare: async () => false,
-      solveCloudflareTurnstile: async () => {
-        throw new Error('solveCloudflareTurnstile not implemented');
-      },
-    },
   };
 
   return { ...packages, ...nekoriPackages };

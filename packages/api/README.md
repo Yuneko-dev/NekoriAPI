@@ -222,3 +222,7 @@ Preserve [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 Native custom homepage/richer widgets, setting lifetimes, permissions enforcement, broadcasts,
 explicit chapter origin/document-start, native cancellation/generations/drain, HBC and Windows/Electron hosting
 remain incomplete. Local operation scopes do not establish native cancellation or device acceptance.
+
+## Plugin WebView
+
+The eight-operation browser capability and LNReader fetchViaWebview adapter are documented in [WebView API](../../docs/webview.md). Hosts inject a native backend; common logic remains in this package.

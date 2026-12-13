@@ -17,3 +17,4 @@ export type {
   LoadedSource,
   RuntimeMetadata,
 } from './runtime/loaded-source';
+export type * from './webview/types';

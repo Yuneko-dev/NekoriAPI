@@ -27,3 +27,9 @@ export * from './sdk/native-status';
 export * from './sdk/operation-scope';
 export * from './sdk/plugin-types';
 export * from './sdk/registration';
+export type {
+  WebViewAPI,
+  WebViewPage,
+  WebViewRunOptions,
+  WebViewWaitOptions,
+} from './webview/types';
