@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import init from '../src/index.ts';
+import { NekoriEvents } from '../src/sdk.ts';
 import { v3Source } from './plugin-fixtures.mjs';
 
 test('production SDK seals registration and keeps request/broadcast event families separate', async () => {
@@ -13,10 +14,11 @@ test('production SDK seals registration and keeps request/broadcast event famili
   ]) {
     await assert.rejects(init().load('fixture', v3Source({ registration })), /Duplicate|broadcast|request|synchronous/i);
   }
+  assert.equal(NekoriEvents.InputAutocomplete, 'input.autocomplete');
   let registrar;
   const runtime = init({ modules: { '@fixture/probe': { capture(value) { registrar = value; } } } });
   await runtime.load('fixture', v3Source({ registration: `require('@fixture/probe').capture(events);` }));
-  assert.throws(() => registrar.handle('filter.input', () => []), /sealed/);
+  assert.throws(() => registrar.handle('input.autocomplete', () => []), /sealed/);
   assert.throws(() => registrar.on('setting.change', () => {}), /sealed/);
 });
 

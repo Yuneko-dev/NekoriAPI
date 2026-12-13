@@ -45,7 +45,7 @@ V3 automatic language resolution. An explicit authored language takes precedence
 - `homepage()`, `homepageAction({action,page,filters?})`, `search({query,page,filters?})`.
 - `details({path})`, `getChapterPage({path,page})`, `chapter({path,work})`.
 - `filters()`, `settings()`, `settingSet({storageKey,value})`,
-  `filterSuggestions({filterKey,query,values?})`.
+  `filterSuggestions({kind?:'filter'|'setting',filterKey,query,values?})`.
 - `resolveUrl({path,kind:'work'|'chapter'})` returning `{url}`.
 
 Use `search({query: '', page, filters})` for filter-only submissions. Keyword searches may
@@ -53,6 +53,14 @@ include the same filters. When filters are omitted, the authored search receives
 not resolve the filter schema. Explicit submissions receive validated values with defaults filled
 in. Homepage cards are independent actions. The legacy adapter maps filter-only submissions to
 `popularNovels` and preserves the old two-argument keyword search.
+
+**Input autocomplete.** Text and MultiText fields in both filters and settings opt in with
+`autocomplete: true`. Register `events.handle(NekoriEvents.InputAutocomplete, handler)`; the
+request event is `input.autocomplete`. Its payload carries `kind: 'filter' | 'setting'`, `key`,
+`query`, `values` and `ctx`; return `{label,value}[]`. Settings suggestions receive the current
+draft values without persisting them. An omitted host `kind` defaults to `'filter'`.
+Authored V3 plugins must use this name; the previous `FilterAutocomplete` / `filter.input`
+event is removed. Legacy `getFilterSuggestions` remains handled privately by the adapter.
 
 **Checkbox option groups.** Render each `InputType.Checkbox` or `InputType.XCheckbox` filter as
 one expandable group of choices under its label, not as unrelated fields. A checkbox group

@@ -258,7 +258,7 @@ test('settings autocomplete uses the same kind-aware request handler without per
   await runtime.load('fixture', v3Source({ methods: `
     async getSettings(){return [{type:'text',key:'same',label:'Setting',defaultValue:'saved',autocomplete:true}]},
     async getFilters(){return [{type:'text',key:'same',label:'Filter',defaultValue:'filter',autocomplete:true}]},
-  `, registration: `events.handle(NekoriEvents.FilterAutocomplete,({kind,key,values})=>[{label:kind,value:values[key]}]);` }));
+  `, registration: `events.handle(NekoriEvents.InputAutocomplete,({kind,key,values})=>[{label:kind,value:values[key]}]);` }));
   assert.deepEqual(await rpc(runtime, 'filterSuggestions', { kind: 'setting', filterKey: 'same', query: 'q', values: { same: 'draft' } }), { suggestions: [{ label: 'setting', value: 'draft' }] });
   assert.equal((await rpc(runtime, 'settings')).values.same, 'saved');
   assert.deepEqual(await rpc(runtime, 'filterSuggestions', { filterKey: 'same', query: 'q' }), { suggestions: [{ label: 'filter', value: 'filter' }] });

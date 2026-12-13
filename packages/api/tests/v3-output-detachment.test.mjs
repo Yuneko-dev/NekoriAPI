@@ -82,7 +82,7 @@ test('source-owned array methods cannot bypass nested projections through handle
       async getChapterPage(){return {chapters:require('@fixture/data').chapters,raw:this}},
     `,
       browse: `return {items:require('@fixture/data').items,hasNextPage:false,totalPages:1,raw:ctx};`,
-      registration: `events.handle(NekoriEvents.FilterAutocomplete,()=>require('@fixture/data').options);`,
+      registration: `events.handle(NekoriEvents.InputAutocomplete,()=>require('@fixture/data').options);`,
     }),
   );
   const page = {

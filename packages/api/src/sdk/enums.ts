@@ -82,7 +82,7 @@ export enum InputType {
 export enum NekoriEvents {
   Ready = 'ready',
   HomepageAction = 'homepage.action',
-  FilterAutocomplete = 'filter.input',
+  InputAutocomplete = 'input.autocomplete',
   SettingChange = 'setting.change',
   StorageChange = 'storage.change',
 }

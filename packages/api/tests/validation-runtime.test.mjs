@@ -36,7 +36,7 @@ test('submitted filters validate options and preserve false, zero and empty valu
 test('autocomplete without a request handler is rejected instead of silently yielding no suggestions', async () => {
   const runtime = init();
   await runtime.load('fixture', v3Source({ methods: `async getFilters(){return [{type:'text',key:'title',label:'Title',defaultValue:'',autocomplete:true}];},` }));
-  await assert.rejects(runtime.call('plugin.filters', { id: 'fixture' }), /handler|autocomplete|filter.input/i);
+  await assert.rejects(runtime.call('plugin.filters', { id: 'fixture' }), /handler|autocomplete|input.autocomplete/i);
 });
 
 test('invalid manifest, chapter content, details and numeric chapter pages reject at the runtime boundary', async () => {

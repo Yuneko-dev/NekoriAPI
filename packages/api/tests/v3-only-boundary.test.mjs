@@ -412,7 +412,7 @@ test('only fields belonging to each schema variant can cross the nested boundary
     ]}]},
     async getFilters(){return [{type:'text',key:'query',label:'Query',defaultValue:'',autocomplete:true,min:{secret:true}}]},
   `,
-      registration: `events.handle(NekoriEvents.FilterAutocomplete,()=>[{label:'Suggestion',value:'',site:'hidden',compatibility:{raw:true}}]);`,
+      registration: `events.handle(NekoriEvents.InputAutocomplete,()=>[{label:'Suggestion',value:'',site:'hidden',compatibility:{raw:true}}]);`,
     }),
   );
   assert.deepEqual(await source.settings(), {
@@ -740,7 +740,7 @@ test('every bound canonical operation and matching RPC finalizes storage on succ
     async getFilters(){return [{type:'text',key:'query',label:'Query',defaultValue:'',autocomplete:true}]},
     async getChapterPage(){return {chapters:[]}},
   `,
-      registration: `events.handle(NekoriEvents.FilterAutocomplete,()=>[]);`,
+      registration: `events.handle(NekoriEvents.InputAutocomplete,()=>[]);`,
     }),
   );
   const cases = [

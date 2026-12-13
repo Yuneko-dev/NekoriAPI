@@ -191,9 +191,9 @@ export class SourceRuntime {
               !leaf?.autocomplete &&
               (kind === 'setting' || !this.compatibility)
             )
-              throw new Error('Filter does not declare autocomplete');
+              throw new Error('Input does not declare autocomplete');
             const suggestions = await this.dispatcher.request(
-              NekoriEvents.FilterAutocomplete,
+              NekoriEvents.InputAutocomplete,
               {
                 ctx,
                 kind,

@@ -61,7 +61,7 @@ export interface RequestMap {
     }>;
     output: Page<Work>;
   };
-  [NekoriEvents.FilterAutocomplete]: {
+  [NekoriEvents.InputAutocomplete]: {
     input: Operation<{
       kind?: 'filter' | 'setting';
       key: string;

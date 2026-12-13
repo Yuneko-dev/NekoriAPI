@@ -43,7 +43,7 @@ export async function filtersFor(
   ctx: Context,
   dispatcher: {
     hasRequest(
-      event: NekoriEvents.HomepageAction | NekoriEvents.FilterAutocomplete,
+      event: NekoriEvents.HomepageAction | NekoriEvents.InputAutocomplete,
     ): boolean;
   },
   optionalDefaults = false,
@@ -72,10 +72,10 @@ export async function filtersFor(
         (node.type === InputType.Text || node.type === InputType.MultiText) &&
         node.autocomplete,
     ) &&
-    !dispatcher.hasRequest(NekoriEvents.FilterAutocomplete)
+    !dispatcher.hasRequest(NekoriEvents.InputAutocomplete)
   )
     throw new Error(
-      'Autocomplete filters require a FilterAutocomplete request handler',
+      'Autocomplete inputs require an InputAutocomplete request handler',
     );
   return nodes as readonly FilterNode[];
 }

@@ -21,7 +21,7 @@ export function createPluginDispatcher(plugin: OperationSource) {
     ): Promise<RequestMap[K]['output']> {
       if (
         event !== NekoriEvents.HomepageAction &&
-        event !== NekoriEvents.FilterAutocomplete
+        event !== NekoriEvents.InputAutocomplete
       )
         throw new Error('Not a request event');
       const handler = registry.requests.get(event);

@@ -134,7 +134,7 @@ export function assertAutocompleteHandler(
       leaf => 'autocomplete' in leaf && leaf.autocomplete,
     )
   )
-    throw new Error('Autocomplete inputs require a FilterAutocomplete handler');
+    throw new Error('Autocomplete inputs require an InputAutocomplete handler');
 }
 
 /** Validate a complete submitted snapshot, preserving false/zero/empty values. */

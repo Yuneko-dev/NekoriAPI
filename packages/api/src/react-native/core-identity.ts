@@ -4,5 +4,5 @@ export const runtimeIdentity = Object.freeze({
   reactNativeVersion: '0.87.0',
   hermesVersion: '250829098.0.16',
   sdkFingerprint:
-    'b65567425da19f616d75eea39b36cf50b8c6382524d1a5d4553c6e1e635823aa',
+    '427206952a67c2def406ba648f4b7f557e7919faba1fd0f6d7db05d766222626',
 });

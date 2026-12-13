@@ -126,7 +126,7 @@ export function adaptLegacy(
   } satisfies OperationSource;
   const requests = new Map<any, any>();
   requests.set(NekoriEvents.HomepageAction, browse);
-  requests.set(NekoriEvents.FilterAutocomplete, async ({ key, query }: any) =>
+  requests.set(NekoriEvents.InputAutocomplete, async ({ key, query }: any) =>
     typeof raw.getFilterSuggestions === 'function'
       ? (await raw.getFilterSuggestions(key, query)) ?? []
       : [],

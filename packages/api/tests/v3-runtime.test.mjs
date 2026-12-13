@@ -76,7 +76,7 @@ test('settings change immediately but V3 filters and links keep the loaded base 
     async getFilters(ctx) { return [{type:'text',key:'title',label:ctx.baseUrl,defaultValue:'',autocomplete:true}]; },
     async resolveUrl({ctx,path,kind}) { return ctx.baseUrl+'|'+path+'|'+kind; },
   `, registration: `
-    events.handle(NekoriEvents.FilterAutocomplete, async ({key,query,values}) => [{label:key+query,value:query}]);
+    events.handle(NekoriEvents.InputAutocomplete, async ({key,query,values}) => [{label:key+query,value:query}]);
   ` });
   const first = await call(runtime, 'search', { query: rawWork, page: 7 });
   const initial = JSON.parse(first.items[0].title);

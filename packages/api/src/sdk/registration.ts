@@ -40,7 +40,7 @@ export function definePlugin(
       if (sealed) throw new Error('Plugin registration is sealed');
       if (
         event !== NekoriEvents.HomepageAction &&
-        event !== NekoriEvents.FilterAutocomplete
+        event !== NekoriEvents.InputAutocomplete
       )
         throw new Error('Use .on for broadcasts');
       if (registry.requests.has(event))
@@ -116,7 +116,7 @@ export function definePlugin(
                 validateFilters(nodes);
                 assertAutocompleteHandler(
                   nodes,
-                  registry.requests.has(NekoriEvents.FilterAutocomplete),
+                  registry.requests.has(NekoriEvents.InputAutocomplete),
                 );
               } catch (error) {
                 throw new FilterSchemaError(
@@ -137,7 +137,7 @@ export function definePlugin(
               validateSettings(nodes);
               assertAutocompleteHandler(
                 nodes,
-                registry.requests.has(NekoriEvents.FilterAutocomplete),
+                registry.requests.has(NekoriEvents.InputAutocomplete),
                 'setting',
               );
               return nodes;
