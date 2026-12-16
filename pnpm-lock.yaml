@@ -11,6 +11,9 @@ patchedDependencies:
   react-native-nitro-modules@0.37.2:
     hash: 242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda
     path: patches/react-native-nitro-modules@0.37.2.patch
+  react-native-quick-base64@3.0.3:
+    hash: 88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58
+    path: patches/react-native-quick-base64@3.0.3.patch
   react-native-quick-crypto@1.1.11:
     hash: 4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d
     path: patches/react-native-quick-crypto@1.1.11.patch
@@ -126,10 +129,10 @@ importers:
         version: 0.4.1(patch_hash=79402387fdcc0c2585a296bad0fc559996d85a862e65f4a945617ac9409059fd)(react-native-nitro-modules@0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
       react-native-quick-base64:
         specifier: 3.0.3
-        version: 3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
+        version: 3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
       react-native-quick-crypto:
         specifier: 1.1.11
-        version: 1.1.11(patch_hash=4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d)(react-native-nitro-modules@0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native-quick-base64@3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
+        version: 1.1.11(patch_hash=4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d)(react-native-nitro-modules@0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native-quick-base64@3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
       readable-stream:
         specifier: 4.7.0
         version: 4.7.0
@@ -3558,7 +3561,7 @@ snapshots:
   '@craftzdog/react-native-buffer@6.1.2(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)':
     dependencies:
       ieee754: 1.2.1
-      react-native-quick-base64: 3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
+      react-native-quick-base64: 3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
       - react
       - react-native
@@ -6112,19 +6115,19 @@ snapshots:
       react: 19.3.1
       react-native: 0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1)
 
-  react-native-quick-base64@3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1):
+  react-native-quick-base64@3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-native: 0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1)
 
-  react-native-quick-crypto@1.1.11(patch_hash=4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d)(react-native-nitro-modules@0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native-quick-base64@3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1):
+  react-native-quick-crypto@1.1.11(patch_hash=4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d)(react-native-nitro-modules@0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native-quick-base64@3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1))(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1):
     dependencies:
       '@craftzdog/react-native-buffer': 6.1.2(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
       events: 3.3.0
       react: 19.3.1
       react-native: 0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1)
       react-native-nitro-modules: 0.37.2(patch_hash=242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
-      react-native-quick-base64: 3.0.3(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
+      react-native-quick-base64: 3.0.3(patch_hash=88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58)(react-native@0.89.1(@babel/core@7.29.7)(@react-native-community/cli@21.1.2(typescript@6.0.3))(@react-native/metro-config@0.89.1(@babel/core@7.29.7))(@types/react@19.2.17)(react@19.3.1))(react@19.3.1)
       readable-stream: 4.7.0
       safe-buffer: 5.2.1
       string_decoder: 1.3.0

@@ -8,5 +8,6 @@ peerDependencyRules:
 patchedDependencies:
   react-native-nitro-buffer@0.4.1: patches/react-native-nitro-buffer@0.4.1.patch
   react-native-nitro-modules@0.37.2: patches/react-native-nitro-modules@0.37.2.patch
+  react-native-quick-base64@3.0.3: patches/react-native-quick-base64@3.0.3.patch
   react-native-quick-crypto@1.1.11: patches/react-native-quick-crypto@1.1.11.patch
   whatwg-fetch@3.6.20: patches/whatwg-fetch@3.6.20.patch

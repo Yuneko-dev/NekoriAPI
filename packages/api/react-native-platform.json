@@ -4,6 +4,7 @@
   "patches": {
     "react-native-nitro-buffer@0.4.1.patch": "79402387fdcc0c2585a296bad0fc559996d85a862e65f4a945617ac9409059fd",
     "react-native-nitro-modules@0.37.2.patch": "242e99e548f238db6b6521571539111f41b67c2c980a4528682d1265154cebda",
+    "react-native-quick-base64@3.0.3.patch": "88f2d2bfb6e1e41fc43eff3a4ce6b8f6cbba46f82c9d716c14de5783c8358d58",
     "react-native-quick-crypto@1.1.11.patch": "4dc2bb28bd120e2fac023456e294c5832ccdd15b8995b8e265a45e8aae70443d",
     "whatwg-fetch@3.6.20.patch": "bc295d34dc604bf70033afedb72cc3ff0ecec17229b957b5b714106fc521eac6"
   }

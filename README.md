@@ -62,7 +62,7 @@ Keep the consuming lockfile committed and install with `pnpm install --frozen-lo
 Preparation requires scripts enabled, Node 24, pnpm and access to GitHub/the dependency registry.
 Changing `main` does not update a SHA-pinned consumer; update its SHA and lockfile explicitly.
 
-The Android host retains its own patched RN installation. Its [four dependency patches](patches)
+The Android host retains its own patched RN installation. Its [five dependency patches](patches)
 and pinned RN/Hermes versions must match [the platform manifest](packages/api/react-native-platform.json).
 From the Android root, use `pnpm --dir js-runtime install --frozen-lockfile`, then
 `pnpm --dir js-runtime run check` and `pnpm --dir js-runtime run test` for the host bindings.
@@ -87,7 +87,7 @@ Run `pnpm build` here after API source edits. Then choose the consumer:
 ## Git repository contents
 
 Use this workspace directory as the repository root. Commit `packages/api/src`, tests,
-build helpers, manifests, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, all four patches,
+build helpers, manifests, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, all five patches,
 shared configuration (including `.npmrc`), README files, licenses and third-party notices.
 Keep `packages/api/src/react-native/core-identity.ts`: it is generated during the build,
 but also supplies the source identity used by type checking and the RN entry.
