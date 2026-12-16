@@ -32,8 +32,8 @@ For a focused test, run this from the repository root (replace the test filename
 node --import ./packages/api/tests/register-typescript.mjs --test packages/api/tests/webview-lifecycle.test.mjs
 ```
 
-The optional RN bindings target React Native 0.87.0, React 19.2.8 and Hermes compiler
-250829098.0.16. Native capabilities, plugin builds, browser integration and reader playback are
+The optional RN bindings target React Native 0.89.1, React 19.3.1 and Hermes compiler
+260318099.0.9. Native capabilities, plugin builds, browser integration and reader playback are
 tested in their respective hosts. This workspace does not start those hosts.
 
 ## Consuming from Git
@@ -62,7 +62,7 @@ Keep the consuming lockfile committed and install with `pnpm install --frozen-lo
 Preparation requires scripts enabled, Node 24, pnpm and access to GitHub/the dependency registry.
 Changing `main` does not update a SHA-pinned consumer; update its SHA and lockfile explicitly.
 
-The Android host retains its own patched RN installation. Its [five dependency patches](patches)
+The Android host retains its own patched RN installation. Its [four dependency patches](patches)
 and pinned RN/Hermes versions must match [the platform manifest](packages/api/react-native-platform.json).
 From the Android root, use `pnpm --dir js-runtime install --frozen-lockfile`, then
 `pnpm --dir js-runtime run check` and `pnpm --dir js-runtime run test` for the host bindings.
@@ -87,7 +87,7 @@ Run `pnpm build` here after API source edits. Then choose the consumer:
 ## Git repository contents
 
 Use this workspace directory as the repository root. Commit `packages/api/src`, tests,
-build helpers, manifests, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, all five patches,
+build helpers, manifests, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, all four patches,
 shared configuration (including `.npmrc`), README files, licenses and third-party notices.
 Keep `packages/api/src/react-native/core-identity.ts`: it is generated during the build,
 but also supplies the source identity used by type checking and the RN entry.
