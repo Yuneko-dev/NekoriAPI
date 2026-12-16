@@ -1,4 +1,4 @@
-import { createPage, duration, owned } from './page';
+import { createPage, duration, httpOrigin, owned } from './page';
 import { webViewBootstrap } from './scripts';
 import { type WebViewAPI, type WebViewBackend, WebViewError } from './types';
 
@@ -23,6 +23,10 @@ export function createWebViewAPI(
           'This host does not provide plugin WebView',
         );
       const timeout = duration(options.timeout ?? 30000, 'timeout');
+      const allowedOrigin =
+        options.allowedOrigin === undefined
+          ? undefined
+          : httpOrigin(options.allowedOrigin);
       const controller = new AbortController();
       let closed = false;
       let expired = false;
@@ -61,10 +65,17 @@ export function createWebViewAPI(
             'WEBVIEW_ABORTED',
             'WebView task was cancelled',
           );
-        opening = backend.open(id, {
+        const openOptions: {
+          bootstrap: string;
+          userAgent?: string;
+          allowedOrigin?: string;
+        } = {
           bootstrap: webViewBootstrap(),
           userAgent: options.userAgent ?? scope.getUserAgent?.(),
-        });
+        };
+        if (allowedOrigin !== undefined)
+          openOptions.allowedOrigin = allowedOrigin;
+        opening = backend.open(id, openOptions);
         void opening.then(
           () => {
             if (closed) void backend.close(id).catch(() => {});

@@ -5,6 +5,7 @@ export interface WebViewRunOptions {
   readonly signal?: AbortSignal;
   readonly timeout?: number;
   readonly userAgent?: string;
+  readonly allowedOrigin?: string;
 }
 export interface WebViewWaitOptions {
   readonly timeout?: number;
@@ -61,7 +62,7 @@ export type WebViewCommand =
 export interface WebViewBackend {
   open(
     id: string,
-    options: { bootstrap: string; userAgent?: string },
+    options: { bootstrap: string; userAgent?: string; allowedOrigin?: string },
   ): Promise<void>;
   command(id: string, command: WebViewCommand): Promise<string | null>;
   close(id: string): Promise<void>;

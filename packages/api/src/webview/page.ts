@@ -8,7 +8,9 @@ import {
 } from './types';
 
 const statuses = new WeakMap<object, number>();
+const signals = new WeakMap<object, AbortSignal>();
 export const webViewHttpStatus = (page: WebViewPage) => statuses.get(page);
+export const webViewSignal = (page: WebViewPage) => signals.get(page);
 
 export function duration(value: number, label: string): number {
   if (!Number.isFinite(value) || value < 0 || value > 2147483647)
@@ -17,7 +19,9 @@ export function duration(value: number, label: string): number {
     );
   return value;
 }
-export function httpUrl(value: string): string {
+function parseHttpUrl(value: string): URL {
+  if (typeof value !== 'string')
+    throw new TypeError('WebView requires an HTTP(S) URL without credentials');
   const url = new URL(value);
   if (
     !['http:', 'https:'].includes(url.protocol) ||
@@ -25,7 +29,22 @@ export function httpUrl(value: string): string {
     url.password
   )
     throw new TypeError('WebView requires an HTTP(S) URL without credentials');
+  return url;
+}
+export function httpUrl(value: string): string {
+  parseHttpUrl(value);
   return value; // Validate without rewriting authored paths.
+}
+export function httpOrigin(value: string): string {
+  return parseHttpUrl(value).origin;
+}
+export function isNavigationChangedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  return (
+    candidate.code === 'WEBVIEW_NAVIGATION_CHANGED' ||
+    String(candidate.message ?? '').includes('WEBVIEW_NAVIGATION_CHANGED')
+  );
 }
 export function aborted(_signal: AbortSignal): WebViewError {
   return new WebViewError('WEBVIEW_ABORTED', 'WebView task was cancelled');
@@ -53,19 +72,19 @@ export function owned<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     );
   });
 }
-export function pause(ms: number, signal: AbortSignal): Promise<void> {
+export function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(aborted(signal));
+    if (signal?.aborted) return reject(aborted(signal));
     const cancel = () => {
       clearTimeout(timer);
-      signal.removeEventListener('abort', cancel);
-      reject(aborted(signal));
+      signal?.removeEventListener('abort', cancel);
+      reject(aborted(signal!));
     };
     const timer = setTimeout(() => {
-      signal.removeEventListener('abort', cancel);
+      signal?.removeEventListener('abort', cancel);
       resolve();
     }, ms);
-    signal.addEventListener('abort', cancel, { once: true });
+    signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 export function createPage(
@@ -154,12 +173,7 @@ export function createPage(
           )
             return;
         } catch (error) {
-          if (
-            !String((error as Error).message).includes(
-              'WEBVIEW_NAVIGATION_CHANGED',
-            )
-          )
-            throw error;
+          if (!isNavigationChangedError(error)) throw error;
         }
         if (Date.now() >= deadline)
           throw new WebViewError(
@@ -185,5 +199,6 @@ export function createPage(
       });
     },
   } satisfies WebViewPage);
+  signals.set(page, signal);
   return page;
 }
