@@ -6,22 +6,33 @@ import type {
   Page,
   Work,
 } from '../sdk/content-types';
-import { ChapterLayout, ContentType, WorkStatus } from '../sdk/enums';
+import { ChapterLayout, type ContentType, WorkStatus } from '../sdk/enums';
 import { member, optionalText, record, stringArray, text } from './assertions';
 import { assertPageNumber, validatePage } from './content';
+import {
+  assertChapterContentType,
+  assertWorkContentType,
+} from './content-type-policy';
 import { isReleasedAt } from './dates';
 
 /** Paths are opaque identities; validate their type without changing their bytes. */
-export function validateWork(value: unknown): asserts value is Work {
+export function validateWork(
+  value: unknown,
+  pluginDefault?: ContentType,
+): asserts value is Work {
   record(value, 'Work');
   text(value.path, 'Work path');
   text(value.title, 'Work title');
   optionalText(value.cover, 'Work cover');
   if (value.contentType !== undefined)
-    member(value.contentType, Object.values(ContentType), 'work content type');
+    assertWorkContentType(value.contentType, pluginDefault);
 }
 
-export function validateChapter(value: unknown): asserts value is Chapter {
+export function validateChapter(
+  value: unknown,
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
+): asserts value is Chapter {
   record(value, 'Chapter');
   text(value.path, 'Chapter path');
   text(value.title, 'Chapter title');
@@ -33,11 +44,7 @@ export function validateChapter(value: unknown): asserts value is Chapter {
   }
   optionalText(value.page, 'Chapter volume label');
   if (value.contentType !== undefined)
-    member(
-      value.contentType,
-      Object.values(ContentType),
-      'chapter content type',
-    );
+    assertChapterContentType(value.contentType, pluginDefault, knownWorkType);
   if (
     value.number !== undefined &&
     (typeof value.number !== 'number' || !Number.isFinite(value.number))
@@ -59,18 +66,22 @@ export function validateChapter(value: unknown): asserts value is Chapter {
 
 export function validateChapterPage(
   value: unknown,
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
 ): asserts value is ChapterPage {
   record(value, 'Chapter page');
   if (!Array.isArray(value.chapters))
     throw new Error('Chapter page requires a chapters array');
-  for (const chapter of value.chapters) validateChapter(chapter);
+  for (const chapter of value.chapters)
+    validateChapter(chapter, pluginDefault, knownWorkType);
 }
 
 export function validateDetails(
   value: unknown,
   hasChapterPage = true,
+  pluginDefault?: ContentType,
 ): asserts value is Details {
-  validateWork(value);
+  validateWork(value, pluginDefault);
   const details = value as unknown as Record<string, unknown>;
   for (const name of ['alternativeNames', 'authors', 'artists', 'genres'])
     if (details[name] !== undefined) stringArray(details[name], name);
@@ -92,7 +103,11 @@ export function validateDetails(
   )
     throw new Error('Work rating must be between 0 and 5');
   member(details.layout, Object.values(ChapterLayout), 'chapter layout');
-  validateChapterPage(details);
+  const effectiveWorkType =
+    pluginDefault !== undefined
+      ? value.contentType ?? pluginDefault
+      : undefined;
+  validateChapterPage(details, pluginDefault, effectiveWorkType);
   if (details.layout === ChapterLayout.Paged) {
     if (!hasChapterPage)
       throw new Error('Paged details require getChapterPage');
@@ -111,8 +126,10 @@ export function validateDetails(
 export function validateWorkPage(
   page: number,
   value: unknown,
+  pluginDefault?: ContentType,
 ): asserts value is Page<Work> {
   record(value, 'Work page');
   validatePage(page, value as unknown as Page<Work>);
-  for (const work of value.items as unknown[]) validateWork(work);
+  for (const work of value.items as unknown[])
+    validateWork(work, pluginDefault);
 }

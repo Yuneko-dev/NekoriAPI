@@ -120,16 +120,24 @@ test('interleaved sessions keep the generation base while ordinary fetch is unre
 
 test('B14 supplied hints override resident entries, explicit empty bypasses them and never reaches author handler', async () => {
   const runtime = init();
-  await runtime.load('fixture', v3Source({ manifest: { defaultContentType: 'novel' }, methods: `
-    async details({path}){return {path,title:path,contentType:'image',layout:'flat',chapters:[{path:'c',title:'C',contentType:'video'}]}},
+  await runtime.load('fixture', v3Source({ manifest: { defaultContentType: 'mixed' }, methods: `
+    async details({path}){return {path,title:path,contentType:'mixed',layout:'flat',chapters:[{path:'c',title:'C',contentType:'video'}]}},
     async chapter(input){if(Object.hasOwn(input,'contentHints'))throw new Error('host hints leaked');return {state:'ready',html:'ok',...(input.path==='explicit'?{contentType:'image'}:{})}},
   ` }));
   await rpc(runtime, 'details', { path: 'w' });
   assert.equal((await rpc(runtime, 'chapter', { path: 'c', work: 'w' })).contentType, 'video');
-  assert.equal((await rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints: {} })).contentType, 'novel');
-  assert.equal((await rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints: { workContentType: 'mixed' } })).contentType, 'mixed');
+  assert.equal((await rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints: {} })).contentType, 'mixed');
+  assert.equal((await rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints: { workContentType: 'novel' } })).contentType, 'novel');
   assert.equal((await rpc(runtime, 'chapter', { path: 'explicit', work: 'w', contentHints: { chapterContentType: 'video' } })).contentType, 'image');
-  for (const contentHints of [null, [], { workContentType: 'bad' }, { raw: true }]) await assert.rejects(rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints }));
+  for (const contentHints of [
+    null,
+    [],
+    { workContentType: 'bad' },
+    { raw: true },
+    { workContentType: 'novel', chapterContentType: 'video' },
+    { workContentType: 'mixed', chapterContentType: 'novel' },
+  ])
+    await assert.rejects(rpc(runtime, 'chapter', { path: 'c', work: 'w', contentHints }));
 });
 
 test('host cancellation aborts an actual Node fetch/socket while an independent operation remains usable', { timeout: 5000 }, async t => {

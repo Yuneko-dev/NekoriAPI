@@ -49,7 +49,11 @@ export class SourceRuntime {
     this.identity =
       compatibility?.metadata() ??
       v3Metadata(raw as SourcePlugin, bindings, options);
-    this.content = new SourceContent(this.plugin);
+    this.content = new SourceContent(
+      this.plugin,
+      !!compatibility,
+      this.identity.defaultContentType,
+    );
   }
 
   get declaredBaseUrl(): string {
@@ -171,8 +175,11 @@ export class SourceRuntime {
               page: args.page,
               filters,
             });
-            validateWorkPage(args.page, value);
-            const result = canonical.workPage(value, args.page);
+            const policyDefault = this.compatibility
+              ? undefined
+              : this.identity.defaultContentType;
+            validateWorkPage(args.page, value, policyDefault);
+            const result = canonical.workPage(value, args.page, policyDefault);
             this.content.rememberWorks(ctx, result.items);
             return result;
           }
@@ -284,7 +291,10 @@ export class SourceRuntime {
         ? { compatibility: { useDeclaredFilters: true } }
         : {}),
     });
-    const result = canonical.workPage(value, args.page);
+    const policyDefault = this.compatibility
+      ? undefined
+      : this.identity.defaultContentType;
+    const result = canonical.workPage(value, args.page, policyDefault);
     this.content.rememberWorks(ctx, result.items);
     return result;
   }

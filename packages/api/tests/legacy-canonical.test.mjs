@@ -382,3 +382,87 @@ test('V3 and legacy filters retain grouped option keys, order and include/exclud
     });
   }
 });
+
+test('legacy plugins remain exempt from V3 cross-tier content-type rejection', async () => {
+  const runtime = init({ warn() {} });
+  await runtime.load(
+    'lnreader-video',
+    `module.exports.default = {
+      id: 'lnreader-video', name: 'LNReader Video', version: '1', site: 'https://example.org',
+      popularNovels() { return [{ path: '/w', name: 'Work', contentType: 'image' }]; },
+      parseNovel(path) { return { path, name: 'Work', contentType: 'mixed', chapters: [{ path: '/c', name: 'Ep 1', contentType: 'novel' }] }; },
+      parseChapter() { return '<meta name="lnreader-chapter-type" content="video"><p>Player</p>'; },
+    };`,
+  );
+  const lnHome = await runtime.call('plugin.homepageAction', {
+    id: 'lnreader-video',
+    action: { type: 'popular' },
+    page: 1,
+  });
+  assert.equal(lnHome.items[0].contentType, 'image');
+  const lnDetails = await runtime.call('plugin.details', {
+    id: 'lnreader-video',
+    path: '/w',
+  });
+  assert.equal(lnDetails.contentType, 'mixed');
+  assert.equal(lnDetails.chapters[0].contentType, 'novel');
+  const lnChapter = await runtime.call('plugin.chapter', {
+    id: 'lnreader-video',
+    path: '/c',
+    work: '/w',
+  });
+  assert.equal(lnChapter.contentType, 'video');
+
+  await runtime.load(
+    'nekori-v2-video',
+    `module.exports.default = {
+      id: 'nekori-v2-video', name: 'Nekori V2', version: '1', site: 'https://example.org',
+      isNekoriPlugin: true, minApiVersion: 2,
+      popularNovels() { return []; },
+      parseNovel(path) { return { path, name: 'Work', chapters: [{ path: '/c', name: 'Ep 1' }] }; },
+      parseChapter() { return { state: 'checkpoint', type: 'video', html: '<p>Challenge</p>', noCache: true, noPrefetch: true }; },
+    };`,
+  );
+  const v2Chapter = await runtime.call('plugin.chapter', {
+    id: 'nekori-v2-video',
+    path: '/c',
+    work: '/w',
+  });
+  assert.equal(v2Chapter.state, 'checkpoint');
+  assert.equal(v2Chapter.contentType, 'video');
+});
+
+test('legacy details keep valid 0-5 ratings and omit out-of-range or non-numeric ratings', async () => {
+  const cases = [
+    ['five-scale', '4.2', 4.2],
+    ['zero', '0', 0],
+    ['five-max', '5', 5],
+    ['over-five', '9.8', undefined],
+    ['ten-max', '10', undefined],
+    ['over-ten', '12', undefined],
+    ['negative', '-1', undefined],
+    ['nan', 'NaN', undefined],
+    ['infinity', 'Infinity', undefined],
+    ['null', 'null', undefined],
+    ['string', '"4.5"', undefined],
+    ['undefined', 'undefined', undefined],
+  ];
+  for (const [label, expr, expected] of cases) {
+    const runtime = init();
+    await runtime.load(
+      'legacy',
+      `module.exports.default = {
+        id: 'legacy', name: 'Legacy', version: '1', site: 'https://example.org',
+        popularNovels() { return []; },
+        parseNovel(path) { return { path, name: 'Book', rating: ${expr}, chapters: [] }; },
+        parseChapter() { return '<p>ok</p>'; },
+      };`,
+    );
+    const details = await call(runtime, 'details', { path: '/book' });
+    if (expected === undefined) {
+      assert.equal('ratingOutOfFive' in details, false, label);
+    } else {
+      assert.equal(details.ratingOutOfFive, expected, label);
+    }
+  }
+});

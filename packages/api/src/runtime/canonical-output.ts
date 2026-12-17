@@ -4,6 +4,7 @@ import {
   type ChapterPage,
   type ChapterResult,
   cloneJsonValue,
+  type ContentType,
   type Details,
   type FilterNode,
   type HomepageEntry,
@@ -69,7 +70,11 @@ export function chapter(value: Chapter, volume = false): Chapter {
     ...(volume && value.page !== undefined ? { page: value.page } : {}),
   };
 }
-export function details(value: Details): Details {
+export function details(
+  value: Details,
+  hasChapterPage = true,
+  pluginDefault?: ContentType,
+): Details {
   const result = {
     ...work(value),
     ...pick(value, [
@@ -95,26 +100,38 @@ export function details(value: Details): Details {
   ] as const)
     if (value[key] !== undefined)
       result[key] = projectArray(value[key], item => item);
-  validateDetails(result);
+  validateDetails(result, hasChapterPage, pluginDefault);
   return result;
 }
-export function chapterPage(value: ChapterPage): ChapterPage {
+export function chapterPage(
+  value: ChapterPage,
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
+): ChapterPage {
   const result = {
     chapters: projectArray(value.chapters, item => chapter(item)),
   };
-  validateChapterPage(result);
+  validateChapterPage(result, pluginDefault, knownWorkType);
   return result;
 }
-export function workPage(value: Page<Work>, page: number): Page<Work> {
+export function workPage(
+  value: Page<Work>,
+  page: number,
+  pluginDefault?: ContentType,
+): Page<Work> {
   const result = {
     items: projectArray(value.items, work),
     hasNextPage: value.hasNextPage,
     ...(value.totalPages !== undefined ? { totalPages: value.totalPages } : {}),
   };
-  validateWorkPage(page, result);
+  validateWorkPage(page, result, pluginDefault);
   return result;
 }
-export function content(value: ChapterResult): ChapterResult {
+export function content(
+  value: ChapterResult,
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
+): ChapterResult {
   const result = pick(value, [
     'state',
     'contentType',
@@ -126,7 +143,7 @@ export function content(value: ChapterResult): ChapterResult {
   ]);
   const origin = value.origin;
   if (origin !== undefined && origin !== null) result.origin = origin;
-  validateChapterResult(result);
+  validateChapterResult(result, pluginDefault, knownWorkType);
   return result;
 }
 export function homepage(value: readonly HomepageEntry[]) {

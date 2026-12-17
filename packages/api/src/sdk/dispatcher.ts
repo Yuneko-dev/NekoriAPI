@@ -32,7 +32,7 @@ export function createPluginDispatcher(plugin: OperationSource) {
             input as RequestMap[NekoriEvents.HomepageAction]['input'];
           assertPageNumber(page);
           const result = (await handler(input as never)) as Page<Work>;
-          validateWorkPage(page, result);
+          validateWorkPage(page, result, registry.pluginDefault);
           return result;
         }
         const options = await handler(input as never);

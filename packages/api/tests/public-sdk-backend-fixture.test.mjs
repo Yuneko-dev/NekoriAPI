@@ -301,7 +301,7 @@ test('direct chapter page N and canonical chapter content retain raw owning iden
     path: workPath,
     title: 'A title, not a delimiter',
     cover,
-    contentType: 'mixed',
+    contentType: 'novel',
     alternativeNames: ['One, two', 'Slash / identity'],
     authors: ['Author, One', 'Author / Two'],
     artists: [],

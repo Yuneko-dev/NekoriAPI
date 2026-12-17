@@ -13,7 +13,7 @@ import {
   validateSettings,
 } from '../schema/schema';
 import type { Context, SettingsDefinitionContext } from './context-types';
-import { NekoriEvents } from './enums';
+import { ContentType, NekoriEvents } from './enums';
 import { FilterSchemaError, guardMethod, guardPageMethod } from './guards';
 import { resolvePluginLanguage } from './language';
 import type {
@@ -33,7 +33,12 @@ export function definePlugin(
   resolveAssetOutputPath(definition.id, definition.assets.icon);
   for (const path of [definition.assets.customJS, definition.assets.customCSS])
     if (path !== undefined) resolveAssetOutputPath(definition.id, path);
-  const registry: Registry = { requests: new Map(), broadcasts: new Map() };
+  const pluginDefault = definition.defaultContentType ?? ContentType.Novel;
+  const registry: Registry = {
+    requests: new Map(),
+    broadcasts: new Map(),
+    pluginDefault,
+  };
   let sealed = false;
   const events: PluginEvents = {
     handle(event, handler) {
@@ -93,6 +98,7 @@ export function definePlugin(
         validateDetails(
           result,
           typeof definition.getChapterPage === 'function',
+          pluginDefault,
         );
         return result;
       },
@@ -101,7 +107,7 @@ export function definePlugin(
     chapter: guardMethod(
       async function (this: SourcePlugin, input) {
         const result = await definition.chapter.call(this, input);
-        validateChapterResult(result);
+        validateChapterResult(result, pluginDefault);
         return result;
       },
       (input: Parameters<PluginDefinition['chapter']>[0]) => input.ctx.signal,
@@ -156,14 +162,16 @@ export function definePlugin(
     ...(definition.search === undefined
       ? {}
       : {
-          search: guardPageMethod(definition.search, validateWorkPage),
+          search: guardPageMethod(definition.search, (page, result) =>
+            validateWorkPage(page, result, pluginDefault),
+          ),
         }),
     ...(definition.getChapterPage === undefined
       ? {}
       : {
           getChapterPage: guardPageMethod(
             definition.getChapterPage,
-            (_page, result) => validateChapterPage(result),
+            (_page, result) => validateChapterPage(result, pluginDefault),
           ),
         }),
     ...(definition.resolveUrl === undefined

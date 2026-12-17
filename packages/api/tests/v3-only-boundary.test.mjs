@@ -375,6 +375,7 @@ test('homepageAction pages and nested works are projected for both handles and R
   const source = await runtime.load(
     'fixture',
     v3Source({
+      manifest: { defaultContentType: 'mixed' },
       browse: `
     return {items:[{path:'//work//#raw',title:'Work',contentType:'image',site:'hidden',compatibility:{raw:ctx}}],hasNextPage:false,totalPages:2,sourcePage:page,raw:ctx};
   `,

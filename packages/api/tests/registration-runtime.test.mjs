@@ -25,15 +25,20 @@ test('production SDK seals registration and keeps request/broadcast event famili
 test('effective chapter content type follows loaded response, chapter hint, work hint, manifest then novel', async () => {
   const runtime = init();
   await runtime.load('fixture', v3Source({ manifest: { defaultContentType: 'mixed' }, methods: `
-    async details({path}) {return {path,title:'Work',contentType:'image',layout:'flat',chapters:[
-      {path:'/hint',title:'Hint',contentType:'video'}, {path:'/work',title:'Work hint'},
-    ]};},
-    async chapter({path}) {return {state:'ready',html:'body',...(path==='/explicit'?{contentType:'novel'}:{})};},
+    async details({path}) {
+      if (path === '/image-work') return {path,title:'Image Work',contentType:'image',layout:'flat',chapters:[{path:'/img-ch',title:'Image chapter'}]};
+      return {path,title:'Mixed Work',contentType:'mixed',layout:'flat',chapters:[
+        {path:'/hint',title:'Hint',contentType:'video'}, {path:'/work',title:'Work hint'},
+      ]};
+    },
+    async chapter({path}) {return {state:'ready',html:'body',...(path==='/explicit'?{contentType:'image'}:{})};},
   ` }));
-  await runtime.call('plugin.details', { id: 'fixture', path: '/work' });
+  await runtime.call('plugin.details', { id: 'fixture', path: '/mixed-work' });
+  await runtime.call('plugin.details', { id: 'fixture', path: '/image-work' });
   for (const [path, work, type] of [
-    ['/explicit', '/work', 'novel'], ['/hint', '/work', 'video'],
-    ['/work', '/work', 'image'], ['/unknown', '/unknown', 'mixed'],
+    ['/explicit', '/mixed-work', 'image'], ['/hint', '/mixed-work', 'video'],
+    ['/work', '/mixed-work', 'mixed'], ['/img-ch', '/image-work', 'image'],
+    ['/unknown', '/unknown', 'mixed'],
   ]) {
     const canonical = await runtime.call('plugin.chapter', { id: 'fixture', path, work });
     assert.equal(canonical.contentType, type);

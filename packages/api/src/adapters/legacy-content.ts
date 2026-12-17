@@ -75,6 +75,16 @@ function legacyStatus(value: unknown) {
     ? { status: known }
     : { status: WorkStatus.Unknown, statusLabel: value };
 }
+function legacyRating(value: unknown): number | undefined {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 5
+  )
+    return undefined;
+  return value === 0 ? 0 : value;
+}
 function normalizedDetails(
   value: ReturnType<typeof normalizePluginNovel>,
   paged: boolean,
@@ -84,6 +94,7 @@ function normalizedDetails(
     value.chapters.some(
       chapter => chapter.page !== 'Default' && chapter.page?.trim(),
     );
+  const ratingOutOfFive = legacyRating(value.rating);
   return {
     ...legacyWork(value),
     ...((value.summary ?? value.desc ?? value.description) !== undefined
@@ -113,7 +124,7 @@ function normalizedDetails(
               : list(value.alternativeNames ?? value.altNames),
         }
       : {}),
-    ...(value.rating !== undefined ? { ratingOutOfFive: value.rating } : {}),
+    ...(ratingOutOfFive !== undefined ? { ratingOutOfFive } : {}),
     ...legacyStatus(value.status),
     layout: paged
       ? ChapterLayout.Paged

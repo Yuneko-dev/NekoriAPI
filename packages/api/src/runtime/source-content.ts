@@ -1,3 +1,8 @@
+import {
+  assertChapterContentType,
+  assertWorkContentType,
+  isContentType,
+} from '../schema/content-type-policy';
 import type { CompiledHostPermissions } from '../schema/host-permissions';
 import {
   assertPageNumber,
@@ -24,18 +29,29 @@ export class SourceContent {
     string,
     Map<string, ContentType | undefined>
   >();
-  constructor(private readonly plugin: OperationSource) {}
+  private readonly policyDefault: ContentType | undefined;
+  constructor(
+    private readonly plugin: OperationSource,
+    private readonly isLegacy = false,
+    defaultContentType?: ContentType,
+  ) {
+    this.policyDefault = isLegacy
+      ? undefined
+      : defaultContentType ?? plugin.defaultContentType ?? ContentType.Novel;
+  }
   private key(ctx: Context, work: string) {
     return JSON.stringify([contextIdentity(ctx), work]);
   }
   rememberWorks(ctx: Context, works: readonly Work[]) {
     assertContextCurrent(ctx);
+    if (!this.isLegacy && this.policyDefault !== ContentType.Mixed) return;
     for (const work of works)
       this.touch(this.key(ctx, work.path), work.contentType);
   }
-  private touch(work: string, type = this.works.get(work)) {
+  private touch(work: string, type?: ContentType, overwrite = false) {
+    const resolved = overwrite ? type : type ?? this.works.get(work);
     this.works.delete(work);
-    this.works.set(work, type);
+    this.works.set(work, resolved);
     if (this.works.size > 8) {
       const oldest = this.works.keys().next().value!;
       this.works.delete(oldest);
@@ -44,19 +60,36 @@ export class SourceContent {
   }
   private rememberChapters(work: string, chapters: readonly Chapter[]) {
     this.touch(work);
-    const map =
-      this.chapters.get(work) ?? new Map<string, ContentType | undefined>();
-    for (const chapter of chapters) map.set(chapter.path, chapter.contentType);
-    this.chapters.set(work, map);
+    let map = this.chapters.get(work);
+    for (const chapter of chapters) {
+      if (chapter.contentType === undefined) continue;
+      if (!map) {
+        map = new Map<string, ContentType | undefined>();
+        this.chapters.set(work, map);
+      }
+      map.set(chapter.path, chapter.contentType);
+    }
   }
   async details(ctx: Context, path: string): Promise<Details> {
     const value = await this.plugin.details({ ctx, path });
-    validateDetails(value, typeof this.plugin.getChapterPage === 'function');
-    const result = canonical.details(value);
+    const hasChapterPage = typeof this.plugin.getChapterPage === 'function';
+    validateDetails(value, hasChapterPage, this.policyDefault);
+    const result = canonical.details(value, hasChapterPage, this.policyDefault);
     assertContextCurrent(ctx);
-    this.touch(this.key(ctx, path), result.contentType);
-    this.chapters.delete(this.key(ctx, path));
-    this.rememberChapters(this.key(ctx, path), result.chapters);
+    const cacheWork = this.key(ctx, path);
+    const effectiveWorkType = result.contentType ?? this.policyDefault;
+    this.touch(
+      cacheWork,
+      this.isLegacy ? result.contentType : effectiveWorkType,
+      true,
+    );
+    this.chapters.delete(cacheWork);
+    if (
+      this.isLegacy ||
+      (this.policyDefault === ContentType.Mixed &&
+        effectiveWorkType === ContentType.Mixed)
+    )
+      this.rememberChapters(cacheWork, result.chapters);
     return result;
   }
   async page(ctx: Context, path: string, page: number): Promise<ChapterPage> {
@@ -64,10 +97,22 @@ export class SourceContent {
       throw new Error('Plugin does not implement getChapterPage');
     assertPageNumber(page);
     const value = await this.plugin.getChapterPage({ ctx, path, page });
-    validateChapterPage(value);
-    const result = canonical.chapterPage(value);
+    const cacheWork = this.key(ctx, path);
+    const knownWorkType = this.isLegacy ? undefined : this.works.get(cacheWork);
+    validateChapterPage(value, this.policyDefault, knownWorkType);
+    const result = canonical.chapterPage(
+      value,
+      this.policyDefault,
+      knownWorkType,
+    );
     assertContextCurrent(ctx);
-    this.rememberChapters(this.key(ctx, path), result.chapters);
+    const effectiveWorkType = knownWorkType ?? this.policyDefault;
+    if (
+      this.isLegacy ||
+      (this.policyDefault === ContentType.Mixed &&
+        effectiveWorkType === ContentType.Mixed)
+    )
+      this.rememberChapters(cacheWork, result.chapters);
     return result;
   }
   async chapter(
@@ -98,20 +143,47 @@ export class SourceContent {
       )
         throw new Error('Invalid chapter content hints');
       for (const hint of Object.values(supplied))
-        if (!Object.values(ContentType).includes(hint as ContentType))
+        if (!isContentType(hint))
           throw new Error('Invalid chapter content hint');
+      if (this.policyDefault !== undefined) {
+        if (supplied.workContentType !== undefined)
+          assertWorkContentType(supplied.workContentType, this.policyDefault);
+        if (supplied.chapterContentType !== undefined)
+          assertChapterContentType(
+            supplied.chapterContentType,
+            this.policyDefault,
+            supplied.workContentType,
+          );
+      }
     }
     const value = await this.plugin.chapter({ ctx, path, work });
     assertContextCurrent(ctx);
     const cacheWork = this.key(ctx, work);
-    this.touch(cacheWork);
+    const tracksHints =
+      this.isLegacy || this.policyDefault === ContentType.Mixed;
+    if (tracksHints) this.touch(cacheWork);
+    const knownWorkType =
+      !this.isLegacy && this.policyDefault === ContentType.Mixed
+        ? supplied?.workContentType ??
+          (supplied === undefined ? this.works.get(cacheWork) : undefined)
+        : undefined;
     const fallback =
       (supplied === undefined
-        ? this.chapters.get(cacheWork)?.get(path) ?? this.works.get(cacheWork)
+        ? tracksHints
+          ? this.chapters.get(cacheWork)?.get(path) ?? this.works.get(cacheWork)
+          : undefined
         : supplied.chapterContentType ?? supplied.workContentType) ??
+      this.policyDefault ??
       this.plugin.defaultContentType ??
       ContentType.Novel;
-    return effectiveChapterContent(value, fallback, permissions, capabilities);
+    return effectiveChapterContent(
+      value,
+      fallback,
+      permissions,
+      capabilities,
+      this.policyDefault,
+      knownWorkType,
+    );
   }
   async resolveUrl(ctx: Context, path: string, kind: 'work' | 'chapter') {
     if (kind !== 'work' && kind !== 'chapter')

@@ -191,7 +191,7 @@ const definition: PluginDefinition = {
         path: workPath,
         title: JSON.stringify({ query, page, filters, requestedPages: [...searchPages] }),
         cover,
-        contentType: ContentType.Mixed,
+        contentType: ContentType.Novel,
       }],
       hasNextPage: false,
     };
@@ -202,7 +202,7 @@ const definition: PluginDefinition = {
       path,
       title: 'A title, not a delimiter',
       cover,
-      contentType: ContentType.Mixed,
+      contentType: ContentType.Novel,
       alternativeNames: ['One, two', 'Slash / identity'],
       authors: ['Author, One', 'Author / Two'],
       artists: [],
@@ -271,7 +271,7 @@ export default definePlugin(definition, events => {
           requestedPages: [...browsePages],
         }),
         cover,
-        contentType: ContentType.Mixed,
+        contentType: ContentType.Novel,
       }],
       hasNextPage: false,
     };

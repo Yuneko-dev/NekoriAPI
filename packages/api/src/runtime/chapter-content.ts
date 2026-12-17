@@ -1,4 +1,5 @@
 import { record } from '../schema/assertions';
+import { assertChapterContentType } from '../schema/content-type-policy';
 import {
   assertHostPermission,
   type CompiledHostPermissions,
@@ -13,10 +14,12 @@ export function effectiveChapterContent(
   fallback: ContentType,
   permissions: CompiledHostPermissions,
   capabilities?: HostBindings['capabilities'],
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
 ): ChapterResult {
   // Project first: validate and authorize the same detached snapshot (including getters).
   record(result, 'Chapter result');
-  result = canonicalContent(result);
+  result = canonicalContent(result, pluginDefault, knownWorkType);
   // TODO(hostPermissions): hosts may opt in once their permission controls are ready.
   if (capabilities?.enforceHostPermissions === true && result.origin != null)
     assertHostPermission(permissions, result.origin);
@@ -32,6 +35,8 @@ export function effectiveChapterContent(
       ? `<p>${escapeHtml(result.message)}</p>`
       : '');
   const contentType = result.contentType ?? fallback;
+  if (pluginDefault !== undefined)
+    assertChapterContentType(contentType, pluginDefault, knownWorkType);
   return result.state === ChapterState.Checkpoint
     ? { ...result, contentType, html, noCache: true, noPrefetch: true }
     : {

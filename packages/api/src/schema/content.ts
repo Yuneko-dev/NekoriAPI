@@ -1,6 +1,12 @@
 import type { ChapterResult, HomepageEntry, Page } from '../sdk/content-types';
-import { ChapterState, ContentType, HomepageType } from '../sdk/enums';
+import { ChapterState, type ContentType, HomepageType } from '../sdk/enums';
 import { member, record, text } from './assertions';
+import { assertChapterContentType } from './content-type-policy';
+export {
+  isAllowedChapterContentType,
+  isAllowedWorkContentType,
+  isContentType,
+} from './content-type-policy';
 export {
   validateChapter,
   validateChapterPage,
@@ -70,16 +76,20 @@ export function validatePage<T>(
 
 export function validateChapterResult(
   value: unknown,
+  pluginDefault?: ContentType,
+  knownWorkType?: ContentType,
 ): asserts value is ChapterResult {
   record(value, 'Chapter result');
   const result = value as unknown as ChapterResult;
   if (!Object.values(ChapterState).includes(result.state))
     throw new Error('Invalid chapter state');
-  if (
-    result.contentType !== undefined &&
-    !Object.values(ContentType).includes(result.contentType)
-  )
-    throw new Error('Invalid content type');
+  if (result.contentType !== undefined)
+    assertChapterContentType(
+      result.contentType,
+      pluginDefault,
+      knownWorkType,
+      'Invalid content type',
+    );
   for (const fieldValue of [result.html, result.injectDocumentStartJavaScript])
     if (fieldValue !== undefined && typeof fieldValue !== 'string')
       throw new Error('Invalid chapter text');
