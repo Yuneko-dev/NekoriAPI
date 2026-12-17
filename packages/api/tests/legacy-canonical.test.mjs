@@ -411,7 +411,9 @@ test('legacy plugins remain exempt from V3 cross-tier content-type rejection', a
     path: '/c',
     work: '/w',
   });
-  assert.equal(lnChapter.contentType, 'video');
+  assert.equal(lnChapter.contentType, 'novel');
+  assert.equal(lnChapter.noCache, false);
+  assert.equal(lnChapter.noPrefetch, false);
 
   await runtime.load(
     'nekori-v2-video',

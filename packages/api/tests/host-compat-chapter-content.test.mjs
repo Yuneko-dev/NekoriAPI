@@ -16,9 +16,15 @@ test('checkpoint flags are forced without injecting HTML markers', () => {
   const content = { state: 'checkpoint', type: 'mixed', html: '<div>Captcha</div>', checkpointMessage: 'Solve & retry' };
   assert.deepEqual(normalizeChapterContent(content, true), { ...content, noCache: true, noPrefetch: true });
 });
-test('legacy markers are read only in the legacy adapter', () => {
+test('legacy LNReader strings do not parse HTML meta markers', () => {
   const html = '<meta id="no-cache-marker"><meta id="no-prefetch-marker"><meta name="lnreader-chapter-type" content="video">';
-  assert.deepEqual(normalizeChapterContent(html, false), { state: 'ready', type: 'video', noCache: true, noPrefetch: true, html });
+  assert.deepEqual(normalizeChapterContent(html, false), {
+    state: 'ready',
+    type: 'novel',
+    noCache: false,
+    noPrefetch: false,
+    html,
+  });
   const native = normalizeChapterContent({ state: 'ready', type: 'novel', html }, true);
   assert.equal(native.type, 'novel'); assert.equal(native.noCache, undefined);
 });

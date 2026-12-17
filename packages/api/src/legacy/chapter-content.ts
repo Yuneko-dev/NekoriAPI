@@ -1,5 +1,3 @@
-import { load } from 'cheerio';
-
 type ChapterContent = Record<string, any>;
 
 /** Normalize legacy LNReader strings upward into the official Nekori chapter contract. */
@@ -8,17 +6,12 @@ export function normalizeChapterContent(
   isNekoriPlugin?: boolean,
 ): ChapterContent {
   if (typeof value === 'string' && isNekoriPlugin !== true) {
-    const $ = load(value);
-    const type =
-      $('meta[name="lnreader-chapter-type"]').attr('content') === 'video'
-        ? 'video'
-        : 'novel';
     return {
       state: 'ready',
-      type,
+      type: 'novel',
       html: value,
-      noCache: $('meta#no-cache-marker').length > 0,
-      noPrefetch: $('meta#no-prefetch-marker').length > 0,
+      noCache: false,
+      noPrefetch: false,
     };
   }
   if (isNekoriPlugin === false || !value || typeof value !== 'object')
