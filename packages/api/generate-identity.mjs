@@ -13,13 +13,13 @@ async function collect(directory) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) await collect(path);
     else if (entry.name.endsWith('.ts') && join(root, path) !== output)
-      files.push(path);
+      files.push(relative(root, join(root, path)).replaceAll('\\', '/'));
   }
 }
 await collect('src');
 const hash = createHash('sha256');
 for (const file of files.sort()) {
-  hash.update(relative(root, join(root, file)).replaceAll('\\', '/'));
+  hash.update(file);
   hash.update('\0');
   // A checkout's line-ending policy must not change its code identity.
   hash.update(

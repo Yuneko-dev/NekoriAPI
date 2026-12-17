@@ -3,6 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createWebViewAPI } from '../src/webview/api.ts';
 import { createLNReaderWebViewFetch } from '../src/webview/lnreader.ts';
+import { webViewHttpStatus } from '../src/webview/page.ts';
 import { WebViewError } from '../src/webview/types.ts';
 
 function scope() {
@@ -203,6 +204,9 @@ test('allowedOrigin is validated, normalized and forwarded to backend.open', asy
     'https://user:pass@example.com',
     'https://user@example.com',
     'https://:pass@example.com',
+    'http://example.com:0',
+    'https://example.com:0/read',
+    'https://example.com:000/read',
   ]) {
     await assert.rejects(
       strictApi.run({ allowedOrigin: invalid }, () => 0),
@@ -597,4 +601,217 @@ test('fetchViaWebview retries snapshot on WEBVIEW_NAVIGATION_CHANGED in hidden r
     stuckFetch('https://example.com/ch1', { settleMs: 0, timeoutMs: 80 }),
     error => error.code === 'WEBVIEW_TIMEOUT',
   );
+});
+
+test('createPage enforces allowedOrigin before backend calls and rejects port 0 URLs', async () => {
+  const owner = scope();
+  const commands = [];
+  const backend = {
+    async open() {},
+    async command(_id, command) {
+      commands.push(command);
+      return JSON.stringify({ status: 200 });
+    },
+    async close() {},
+  };
+  const api = createWebViewAPI(backend, owner.value);
+
+  await api.run({ allowedOrigin: 'https://Example.COM:443/start' }, async page => {
+    await assert.rejects(
+      page.load('https://evil.example.com/page'),
+      error =>
+        error instanceof WebViewError &&
+        error.code === 'WEBVIEW_NAVIGATION_BLOCKED',
+    );
+    await assert.rejects(
+      page.loadHtml('<p>x</p>', { baseURL: 'http://example.com/page' }),
+      error =>
+        error instanceof WebViewError &&
+        error.code === 'WEBVIEW_NAVIGATION_BLOCKED',
+    );
+    await assert.rejects(page.load('https://example.com:0/page'), TypeError);
+    await assert.rejects(
+      page.loadHtml('<p>x</p>', { baseURL: 'https://example.com:0/page' }),
+      TypeError,
+    );
+    assert.equal(commands.length, 0);
+
+    await page.load('https://example.com:443/allowed');
+    await page.loadHtml('<p>ok</p>', {
+      baseURL: 'https://EXAMPLE.COM/allowed-html',
+    });
+    assert.equal(commands.length, 2);
+  });
+});
+
+test('page.load guards malformed JSON status responses and page.loadHtml clears stale status', async () => {
+  const owner = scope();
+  const responses = [
+    'null',
+    '{}',
+    'not-json',
+    JSON.stringify({ status: '200' }),
+    JSON.stringify({ status: -1 }),
+    JSON.stringify({ status: 404 }),
+  ];
+  let index = 0;
+  const backend = {
+    async open() {},
+    async command(_id, command) {
+      if (command.kind === 'load') return responses[index++] ?? null;
+      return null;
+    },
+    async close() {},
+  };
+  const api = createWebViewAPI(backend, owner.value);
+
+  await api.run({}, async page => {
+    for (let i = 0; i < 5; i++) {
+      await page.load('https://example.com/' + i);
+      assert.equal(webViewHttpStatus(page), 0);
+    }
+    await page.load('https://example.com/missing');
+    assert.equal(webViewHttpStatus(page), 404);
+    await page.loadHtml('<html><body>local</body></html>', {
+      baseURL: 'https://example.com/local',
+    });
+    assert.equal(webViewHttpStatus(page), undefined);
+  });
+});
+
+test('fetchViaWebview returns ok: false when retry still has challenge HTML, waits through blank HTML in challenge poll, handles WEBVIEW_ACTIVITY_DESTROYED, and rejects invalid site origins safely', async () => {
+  const owner = scope();
+
+  // 1. Challenge poll ignores blank intermediate HTML and retry still returning HTTP 200 challenge returns ok: false.
+  let sessionCount = 0;
+  let challengeSnapshots = 0;
+  const sessions = new Map();
+  const persistentChallengeBackend = {
+    async open(id) {
+      sessions.set(id, ++sessionCount);
+    },
+    async command(id, command) {
+      const session = sessions.get(id);
+      if (command.kind === 'load') return JSON.stringify({ status: 200 });
+      if (command.kind === 'show' || command.kind === 'hide') return null;
+      if (command.kind === 'evaluate') {
+        if (session === 2) {
+          challengeSnapshots++;
+          if (challengeSnapshots === 1) {
+            return runPageScript(command.script, {
+              url: 'https://example.com/ch1',
+              title: '',
+              html: '   \n  ',
+              responseStatus: 200,
+            });
+          }
+          if (challengeSnapshots === 2) {
+            return runPageScript(command.script, {
+              url: 'https://example.com/ch1',
+              title: 'Just a moment...',
+              html: '<html><head><title>Just a moment...</title></head></html>',
+              responseStatus: 200,
+            });
+          }
+          return runPageScript(command.script, {
+            url: 'https://example.com/ch1',
+            title: 'Solved temporarily',
+            html: '<html><body>ok</body></html>',
+            responseStatus: 200,
+          });
+        }
+        return runPageScript(command.script, {
+          url: 'https://example.com/ch1',
+          title: 'Just a moment...',
+          html: '<html><head><title>Just a moment...</title></head></html>',
+          responseStatus: 200,
+        });
+      }
+      return null;
+    },
+    async close(id) {
+      sessions.delete(id);
+    },
+  };
+  const persistentFetch = createLNReaderWebViewFetch(
+    createWebViewAPI(persistentChallengeBackend, owner.value),
+    () => 'https://example.com',
+  );
+  const retriedChallenge = await persistentFetch('https://example.com/ch1', {
+    settleMs: 0,
+    timeoutMs: 5000,
+  });
+  assert.equal(challengeSnapshots, 3);
+  assert.equal(retriedChallenge.ok, false);
+  assert.equal(retriedChallenge.title, 'Just a moment...');
+
+  // 2. WEBVIEW_ACTIVITY_DESTROYED returns original snapshot with ok: false.
+  const listeners = new Map();
+  const destroyedBackend = {
+    async open() {},
+    async command(id, command) {
+      if (command.kind === 'load') return JSON.stringify({ status: 200 });
+      if (command.kind === 'show') {
+        setTimeout(
+          () =>
+            listeners.get(id)?.(
+              'WEBVIEW_ACTIVITY_DESTROYED',
+              'WebView Activity was destroyed',
+            ),
+          10,
+        );
+        return null;
+      }
+      if (command.kind === 'evaluate') {
+        return runPageScript(command.script, {
+          url: 'https://example.com/waf',
+          title: 'Just a moment...',
+          html: '<html><head><title>Just a moment...</title></head></html>',
+          responseStatus: 200,
+        });
+      }
+      return null;
+    },
+    async close() {},
+    onClosed(id, listener) {
+      listeners.set(id, listener);
+      return () => listeners.delete(id);
+    },
+  };
+  const destroyedFetch = createLNReaderWebViewFetch(
+    createWebViewAPI(destroyedBackend, owner.value),
+    () => 'https://example.com',
+  );
+  const destroyedRes = await destroyedFetch('https://example.com/waf', {
+    settleMs: 0,
+  });
+  assert.equal(destroyedRes.ok, false);
+
+  // 3. Invalid site configuration rejects with cross-origin error, not raw TypeError.
+  const noopApi = createWebViewAPI(
+    {
+      async open() {
+        assert.fail('must not open for invalid site');
+      },
+      async command() {
+        return null;
+      },
+      async close() {},
+    },
+    owner.value,
+  );
+  for (const badSite of [
+    'not-a-url',
+    'ftp://example.com',
+    'https://user:pass@example.com',
+    'https://example.com:0',
+  ]) {
+    const fetchForBadSite = createLNReaderWebViewFetch(noopApi, () => badSite);
+    await assert.rejects(
+      fetchForBadSite('https://example.com/ch1'),
+      error =>
+        !(error instanceof TypeError) &&
+        /cross-origin URL is not allowed/.test(error.message),
+    );
+  }
 });

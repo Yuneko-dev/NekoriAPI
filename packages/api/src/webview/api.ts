@@ -89,6 +89,7 @@ export function createWebViewAPI(
           controller.signal,
           assertActive,
           scope.requireUrl ?? (() => {}),
+          allowedOrigin,
         );
         const operation = Promise.resolve().then(() => {
           assertActive();

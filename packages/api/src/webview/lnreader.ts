@@ -37,9 +37,18 @@ const SNAPSHOT_SCRIPT =
   'const rawStatus = typeof nav?.responseStatus === "number" ? nav.responseStatus : -1;' +
   'return {url:location.href,html:document.documentElement?.outerHTML || "",title:document.title,navStatus:Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : -1};';
 
+function tryHttpOrigin(value: string): string | undefined {
+  try {
+    return httpOrigin(value);
+  } catch {
+    return undefined;
+  }
+}
+
 function sameOrigin(url: string, site: string): string {
   const origin = httpOrigin(url);
-  if (origin !== new URL(site).origin)
+  const siteOrigin = tryHttpOrigin(site);
+  if (!siteOrigin || origin !== siteOrigin)
     throw new Error('fetchViaWebview: cross-origin URL is not allowed');
   return origin;
 }
@@ -181,7 +190,11 @@ export function createLNReaderWebViewFetch(
               signal,
             );
             sameOrigin(current.url, allowedOrigin);
-            if (!isChallengeHtml(current.html)) break;
+            if (
+              current.html.trim().length > 0 &&
+              !isChallengeHtml(current.html)
+            )
+              break;
             await sleepBounded(CHALLENGE_POLL_MS, deadline, signal);
           }
           await page.hide();
@@ -189,14 +202,19 @@ export function createLNReaderWebViewFetch(
       );
     } catch (error) {
       const code = (error as { code?: string }).code;
+      const message = String((error as Error).message ?? '');
       if (
         code === 'WEBVIEW_USER_CANCELLED' ||
+        code === 'WEBVIEW_ACTIVITY_DESTROYED' ||
         code === 'WEBVIEW_TIMEOUT' ||
-        String((error as Error).message).includes('WEBVIEW_NO_ACTIVITY')
+        code === 'WEBVIEW_NO_ACTIVITY' ||
+        message.includes('WEBVIEW_NO_ACTIVITY') ||
+        message.includes('WEBVIEW_ACTIVITY_DESTROYED')
       )
         return { ...result, ok: false };
       throw error;
     }
-    return read(); // One retry only, never a loop of automatic challenge prompts.
+    const retried = await read(); // One retry only, never a loop of automatic challenge prompts.
+    return isChallengeHtml(retried.html) ? { ...retried, ok: false } : retried;
   };
 }

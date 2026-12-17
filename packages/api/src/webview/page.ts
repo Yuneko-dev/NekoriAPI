@@ -29,7 +29,26 @@ function parseHttpUrl(value: string): URL {
     url.password
   )
     throw new TypeError('WebView requires an HTTP(S) URL without credentials');
+  if (url.port === '0')
+    throw new TypeError('WebView origin port must be between 1 and 65535');
   return url;
+}
+function parseHttpStatus(response: string | null): number {
+  if (!response) return 0;
+  try {
+    const parsed: unknown = JSON.parse(response);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof (parsed as { status?: unknown }).status === 'number' &&
+      Number.isInteger((parsed as { status: number }).status) &&
+      (parsed as { status: number }).status >= 0
+    )
+      return (parsed as { status: number }).status;
+  } catch {
+    /* Non-JSON or malformed load metadata falls back to unknown status. */
+  }
+  return 0;
 }
 export function httpUrl(value: string): string {
   parseHttpUrl(value);
@@ -93,8 +112,21 @@ export function createPage(
   signal: AbortSignal,
   assertActive: () => void,
   requireUrl: (url: string) => void,
+  allowedOrigin?: string,
 ): WebViewPage {
   let sequence = 0;
+  const normalizedAllowedOrigin =
+    allowedOrigin === undefined ? undefined : httpOrigin(allowedOrigin);
+  const assertAllowedOrigin = (url: string) => {
+    if (
+      normalizedAllowedOrigin !== undefined &&
+      httpOrigin(url) !== normalizedAllowedOrigin
+    )
+      throw new WebViewError(
+        'WEBVIEW_NAVIGATION_BLOCKED',
+        'Navigation to disallowed origin blocked',
+      );
+  };
   const command = async (input: WebViewCommand) => {
     assertActive();
     if (signal.aborted) throw aborted(signal);
@@ -131,27 +163,33 @@ export function createPage(
   };
   const page: WebViewPage = Object.freeze({
     async load(url, options = {}) {
-      requireUrl(httpUrl(url));
+      const validUrl = httpUrl(url);
+      assertAllowedOrigin(validUrl);
+      requireUrl(validUrl);
       const waitUntil = options.waitUntil ?? 'domcontentloaded';
       if (!['load', 'domcontentloaded'].includes(waitUntil))
         throw new TypeError('Invalid waitUntil');
+      statuses.delete(page);
       const response = await command({
         kind: 'load',
-        url,
+        url: validUrl,
         headers: options.headers ?? {},
         waitUntil,
       });
-      statuses.set(page, response ? JSON.parse(response).status : 0);
+      statuses.set(page, parseHttpStatus(response));
     },
     async loadHtml(html, options) {
-      requireUrl(httpUrl(options.baseURL));
+      const baseURL = httpUrl(options.baseURL);
+      assertAllowedOrigin(baseURL);
+      requireUrl(baseURL);
       const waitUntil = options.waitUntil ?? 'domcontentloaded';
       if (!['load', 'domcontentloaded'].includes(waitUntil))
         throw new TypeError('Invalid waitUntil');
+      statuses.delete(page);
       await command({
         kind: 'loadHtml',
         html,
-        baseURL: options.baseURL,
+        baseURL,
         waitUntil,
       });
     },
