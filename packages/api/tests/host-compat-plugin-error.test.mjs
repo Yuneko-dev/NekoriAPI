@@ -8,7 +8,7 @@ import {
   httpError,
   isChallengeHtml,
   isPluginError,
-} from '../src/react-native/plugin-error.ts';
+} from '../src/sdk.ts';
 
 test('createPluginError attaches structured metadata and matches isPluginError', () => {
   const err = createPluginError(PluginError.RateLimited, {

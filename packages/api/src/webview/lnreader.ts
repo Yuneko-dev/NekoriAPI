@@ -1,4 +1,4 @@
-import { isChallengeHtml } from '../react-native/plugin-error';
+import { isChallengeHtml } from '../sdk/plugin-error';
 import {
   duration,
   httpOrigin,
