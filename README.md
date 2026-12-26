@@ -4,7 +4,7 @@ This private pnpm workspace builds `@nekori/api`, the shared plugin SDK and runt
 app hosts it in headless React Native/Hermes and accepts authored V3 and adapted legacy sources.
 The `nekori-plugins` Electron development host uses the portable runtime in V3-only mode.
 
-- **Plugin authors:** [Define a V3 source](packages/api/README.md#author-a-v3-plugin), [return chapters and media](packages/api/README.md#chapters-and-media), or [use a plugin WebView](docs/webview.md).
+- **Plugin authors:** start with the [V3 plugin authoring guide](docs/v3/README.md), including a typed HTTP/parser example, operations, inputs, settings and testing. See also [chapters and media](packages/api/README.md#chapters-and-media) and [plugin WebViews](docs/webview.md).
 - **Host developers:** [Load a source](packages/api/README.md#initialize-a-host), [manage activation and settings](packages/api/README.md#activation-and-settings), or [normalize catalogs and installed metadata](packages/api/README.md#catalog-and-installed-metadata).
 - **Working example:** [TypeScript source fixture](packages/api/tests/fixtures/backend-v3-source.ts) and [its CommonJS runtime tests](packages/api/tests/public-sdk-backend-fixture.test.mjs).
 

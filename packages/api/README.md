@@ -24,6 +24,9 @@ to the virtual [plugin WebView](../../docs/webview.md). Missing optional modules
 
 ## Author a V3 plugin
 
+Start with the [V3 plugin authoring guide](../../docs/v3/README.md) for a complete typed HTTP/parser
+example, task navigation, operation signatures, settings, events and a debugging checklist.
+
 Export the result of `definePlugin` as the default. This example uses one homepage action and
 one work. Supply the declared icon when packaging the source.
 
