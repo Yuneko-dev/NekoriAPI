@@ -110,11 +110,32 @@ function delta(
   }) as Change<InputValue>;
 }
 
+function removals(
+  values: Bag | Values,
+  schema: readonly SettingNode[],
+  cause: ChangeCause,
+) {
+  const leaves = fields(schema);
+  return Object.keys(values).flatMap(key => {
+    const change = delta(
+      key,
+      values[key],
+      undefined,
+      cause,
+      leaves.find(leaf => leaf.key === key),
+    );
+    return change ? [change] : [];
+  });
+}
+
 /** The only lifetime owner. Native storage carries opaque protected state, never session values. */
 export class SettingsState {
   private durable: Durable;
   private readonly sessions = new Map<string, Session>();
-  private readonly notices = new Map<number, readonly Change<InputValue>[]>();
+  private readonly notices = new Map<
+    number,
+    { changes: readonly Change<InputValue>[]; resetSessionId?: string }
+  >();
   private lastSchema: readonly SettingNode[] = [];
   private serial = 0;
   private attached = false;
@@ -212,16 +233,9 @@ export class SettingsState {
     if (!session) return [];
     this.sessions.delete(sessionId);
     const snapshot = this.capture();
-    return Object.keys(session.values).flatMap(key => {
-      const change = delta(
-        key,
-        session.values[key],
-        undefined,
-        ChangeCause.SessionEnd,
-        fields(session.schema).find(leaf => leaf.key === key),
-      );
-      return change ? [{ change, snapshot, schema: session.schema }] : [];
-    });
+    return removals(session.values, session.schema, ChangeCause.SessionEnd).map(
+      change => ({ change, snapshot, schema: session.schema }),
+    );
   }
   endAll() {
     return [...this.sessions.keys()].flatMap(id => this.end(id));
@@ -308,16 +322,36 @@ export class SettingsState {
     this.stage(next, [change], `setting:${++this.serial}`, depth);
     return undefined;
   }
+  reset(schema: readonly SettingNode[], snapshot: SettingsSnapshot) {
+    this.assertCurrent(snapshot);
+    const { persistent, untilUpdate } = this.durable;
+    if (
+      !Object.keys(persistent).length &&
+      !Object.keys(untilUpdate).length &&
+      !Object.keys(snapshot.sessionValues).length
+    )
+      return;
+    const next = { ...this.durable, persistent: {}, untilUpdate: {} };
+    delete next.untilArtifactId;
+    this.stage(
+      next,
+      removals(this.saved(this.capture()), schema, ChangeCause.Host),
+      `reset:${++this.serial}`,
+      0,
+      snapshot.sessionId,
+    );
+  }
   private stage(
     next: Durable,
     changes: readonly Change<InputValue>[],
     owner: string,
     depth: number,
+    resetSessionId?: string,
   ) {
     if (!this.storage.stageHostState)
       throw new Error('Host storage does not support protected settings state');
     next.revision = this.durable.revision + 1;
-    this.notices.set(next.revision, changes);
+    this.notices.set(next.revision, { changes, resetSessionId });
     this.storage.stageHostState(
       this.key,
       next as unknown as JsonValue,
@@ -331,11 +365,29 @@ export class SettingsState {
     if (next.schemaVersion !== 1 || !Number.isSafeInteger(next.revision))
       throw new Error('Invalid acknowledged settings state');
     if (next.revision <= this.durable.revision) return [];
-    const changes = this.notices.get(next.revision) ?? [];
+    const pending = this.notices.get(next.revision);
     this.durable = immutable(next);
     this.notices.delete(next.revision);
     const snapshot = this.capture();
-    return changes.map(change => ({ change, snapshot }));
+    const notices = (pending?.changes ?? []).map(change => ({
+      change,
+      snapshot,
+    }));
+    // A failed flush can be retried by another call. Clear the workflow only on this revision's ACK.
+    const id = pending?.resetSessionId;
+    const session = id && this.sessions.get(id);
+    if (session) {
+      const changes = removals(
+        session.values,
+        session.schema,
+        ChangeCause.Host,
+      );
+      session.values = {};
+      session.revision++;
+      const reset = this.capture(id);
+      for (const change of changes) notices.push({ change, snapshot: reset });
+    }
+    return notices;
   }
   attach(artifactId?: string) {
     if (this.artifactId !== undefined && artifactId === undefined)
@@ -363,16 +415,11 @@ export class SettingsState {
     if (this.transitionId === transitionId || this.artifactId === artifactId)
       return false;
     const next = cloneJsonValue(this.durable) as unknown as Durable;
-    const changes = Object.keys(next.untilUpdate).flatMap(key => {
-      const change = delta(
-        key,
-        this.until(this.capture())[key],
-        undefined,
-        ChangeCause.PluginUpdate,
-        fields(this.lastSchema).find(leaf => leaf.key === key),
-      );
-      return change ? [change] : [];
-    });
+    const changes = removals(
+      this.until(this.capture()),
+      this.lastSchema,
+      ChangeCause.PluginUpdate,
+    );
     next.artifactId = artifactId;
     next.transitionId = transitionId;
     next.untilUpdate = {};

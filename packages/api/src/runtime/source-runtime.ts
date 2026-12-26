@@ -136,6 +136,14 @@ export class SourceRuntime {
               raw as any,
             );
           }
+          case 'settingsReset':
+            if (this.compatibility) {
+              for (const leaf of flattenSettings(settingsSchema))
+                ctx.storage.delete(leaf.key);
+            } else {
+              options.state.reset(settingsSchema, options.snapshot);
+            }
+            return null;
           case 'settingsRestore':
             options.state.restore(
               settingsSchema,

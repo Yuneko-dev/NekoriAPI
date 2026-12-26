@@ -468,3 +468,27 @@ test('legacy details keep valid 0-5 ratings and omit out-of-range or non-numeric
     }
   }
 });
+
+test('host settings reset deletes only declared legacy settings and preserves unrelated storage', async () => {
+  const storage = createMemoryStorage(), runtime = init({ storage });
+  await runtime.load('legacy', `
+    const {storage}=require('@libs/storage');
+    module.exports.default={id:'legacy',name:'Legacy',version:'1',site:'https://example.org',
+      get pluginSettings(){return {
+        mirror:{type:'Switch',label:'Mirror',value:storage.get('mirror')??false},
+        text:{type:'Text',label:'Text',value:storage.get('text')??'default'},
+      }},popularNovels(){return []},parseNovel(path){return {path,name:'Legacy',chapters:[]}},parseChapter(){return '<p>x</p>'}};
+  `);
+  await call(runtime, 'settingSet', { storageKey: 'mirror', value: true });
+  await call(runtime, 'settingSet', { storageKey: 'text', value: 'saved' });
+  const raw = storage.module('legacy').storage;
+  raw.set('unrelated', { retained: true });
+  raw.set('__nekori_api_v3_settings', { other: 'retained' });
+  await storage.flush('legacy');
+  assert.equal(await runtime.call('host.settingsReset', { id: 'legacy' }), null);
+  assert.equal(raw.get('mirror'), undefined);
+  assert.equal(raw.get('text'), undefined);
+  assert.deepEqual(raw.get('unrelated'), { retained: true });
+  assert.deepEqual(raw.get('__nekori_api_v3_settings'), { other: 'retained' });
+  assert.deepEqual((await call(runtime, 'settings')).values, { mirror: false, text: 'default' });
+});

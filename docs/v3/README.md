@@ -277,7 +277,13 @@ The host owns settings UI, writes, workflow tokens and accepted artifacts. A min
 may not implement the workflow needed to edit Session/UntilUpdate fields. `ctx.settings` contains
 the host-selected effective view; it is not an API for writing settings. The
 [host settings reference](../../packages/api/README.md#activation-and-settings) covers activation,
-export/restore and private preference handling.
+export, restore, reset and private preference handling.
+
+When the host calls `host.settingsReset`, V3 removes saved overrides, including keys currently
+omitted by `getSettings`. The next call resolves the current defaults. Only the selected workflow's
+session settings are cleared. Plugin storage stays intact. A `SettingChange` for a reset has
+`cause === ChangeCause.Host` and `newValue.present === false`. Read the effective value from
+`ctx.settings` if the field is still declared. Keep `requiresRestart` on load-time settings.
 
 `PluginStorage` is separate source JSON state: `get(key)`, `set(key,value,expires?)`, `delete(key)`,
 `getAllKeys()`, `clearAll()`. `get(key,true)` returns `{created, expires?, value}` with Date metadata.

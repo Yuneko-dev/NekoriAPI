@@ -388,6 +388,26 @@ When false, password fields and private keys (`__PRIVATE_` prefix by default, co
 the keys and values, and patches only provided fields. Foreign artifact values do not replace
 local until-update overrides. Both calls also take `{id,key?}`.
 
+To reset a loaded source, the host calls:
+
+```ts
+await runtime.call('host.settingsReset', { id }, { sessionId });
+const current = await runtime.call('plugin.settings', { id }, { sessionId });
+```
+
+Include `key` alongside `id` for a distinct runtime key. Reset returns `null` on success. A V3
+reset removes all persistent and until-update overrides, including private, obsolete and hidden
+keys. It keeps the accepted artifact and clears only the supplied workflow's session overrides.
+Omit the third argument to keep all sessions. The token remains valid. Inspection cannot reset.
+Future reads use the plugin's current defaults. An empty restore packet leaves existing overrides
+in place. Legacy sources share their storage with settings, so only currently declared setting
+keys are deleted. Other plugin data and WebStorage are preserved.
+
+Reset uses the same serialized writes and commit acknowledgements as other settings changes.
+V3 removal events use `ChangeCause.Host` and `newValue.present === false`. A failed flush may be
+retried by the storage journal. If the read after a successful reset fails, retry only the read.
+Load-time base URLs and rate limits still require reload or restart.
+
 Subscribe via `events.on(NekoriEvents.Ready, ...)`, `SettingChange` or `StorageChange`. Ready runs
 after production publication with `{ctx}`. Changes carry `{ctx,key,oldValue,newValue,cause}`;
 each value uses `{present:false}` or `{present:true,value}`. Delivery is asynchronous and bounded.

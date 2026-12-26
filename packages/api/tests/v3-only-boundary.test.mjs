@@ -31,6 +31,7 @@ const forbidden = [
   'eval',
   'settingsDefinitions',
   'filterDefinitions',
+  'settingsReset',
 ];
 const metadataKeys = [
   'apiVersion',
@@ -149,6 +150,7 @@ test('the root exports and RPC allowlist contain only the frozen canonical contr
     'host.activationCommit',
     'host.settingsExport',
     'host.settingsRestore',
+    'host.settingsReset',
     'pluginCatalog.normalize',
     'pluginCatalog.normalizeMetadata',
   ]);

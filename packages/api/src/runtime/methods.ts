@@ -23,6 +23,7 @@ export const methods: readonly string[] = Object.freeze([
   'host.activationCommit',
   'host.settingsExport',
   'host.settingsRestore',
+  'host.settingsReset',
   'pluginCatalog.normalize',
   'pluginCatalog.normalizeMetadata',
 ]);

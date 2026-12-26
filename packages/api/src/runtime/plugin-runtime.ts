@@ -326,8 +326,15 @@ export function init(host: HostBindings = {}) {
     args: any,
     call: RuntimeCallOptions = {},
   ): Promise<unknown> {
+    const writesSettings = [
+      'settingSet',
+      'settingsRestore',
+      'settingsReset',
+    ].includes(method);
     const execute = async () => {
       active(value);
+      if (method === 'settingsReset' && value.inspect)
+        throw new Error('Inspection cannot reset plugin settings');
       if (
         call.sessionId !== undefined &&
         sessions.get(call.sessionId) !== value.settings
@@ -372,13 +379,12 @@ export function init(host: HostBindings = {}) {
       }
       active(value);
       checkSignal(call.signal);
-      if (!['settingSet', 'settingsRestore'].includes(method))
-        value.settings.assertCurrent(snapshot);
+      if (!writesSettings) value.settings.assertCurrent(snapshot);
       return result;
     };
     // A previously failed protected write must be acknowledged before a new snapshot
     // is taken, otherwise both edits can stage the same revision and lose a setting.
-    const operation = ['settingSet', 'settingsRestore'].includes(method)
+    const operation = writesSettings
       ? lane(saves, value.id, async () => {
           await finalize(value, true);
           return execute();

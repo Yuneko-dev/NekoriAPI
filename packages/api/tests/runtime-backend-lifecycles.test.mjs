@@ -279,3 +279,79 @@ test('host signal cancellation revokes only its managed fetch and prevents stale
   await assert.rejects(rpc(runtime, 'homepage', {}, { signal: cancelled.signal }), /cancel|abort/i);
   assert.deepEqual(await rpc(runtime, 'homepage'), [{ type: 'popular' }]);
 });
+
+test('host settings reset clears all V3 overrides after acknowledgement and only the selected workflow', { timeout: 5000 }, async () => {
+  const backend = persistence(), seen = [], state = { obsolete: true };
+  const complete = deferred();
+  const runtime = init({
+    storage: backend.storage,
+    modules: { '@fixture/probe': { state, note(value) {
+      if (value.cause !== 'host') return;
+      seen.push(value);
+      if (seen.length === 7) complete.resolve();
+    } } },
+  });
+  const code = v3Source({
+    methods: methods.replace('return [', `return [
+      ...(require('@fixture/probe').state.obsolete ? [
+        {type:'text',key:'obsolete',label:'Obsolete',defaultValue:''},
+        {type:'text',key:'oldEdition',label:'Old edition',defaultValue:'',persistence:'until-update'},
+      ] : []),`),
+    registration: `events.on(NekoriEvents.SettingChange, value => require('@fixture/probe').note(value));`,
+  });
+  await activate(runtime, code, 'one');
+  const a = await rpc(runtime, 'host.sessionBegin'), b = await rpc(runtime, 'host.sessionBegin');
+  for (const [storageKey, value] of [['persistent', true], ['edition', 'saved'], ['password', 'secret'], ['__PRIVATE_token', 'token'], ['obsolete', 'old'], ['oldEdition', 'old']]) {
+    await rpc(runtime, 'settingSet', { storageKey, value });
+  }
+  for (const [session, value] of [[a, 'A'], [b, 'B']]) {
+    await rpc(runtime, 'settingSet', { storageKey: 'session', value }, session);
+  }
+  state.obsolete = false;
+  const before = structuredClone(backend.saved.get('fixture').hostState);
+  const entered = deferred(), gate = deferred();
+  backend.gate({ get promise() { entered.resolve(); return gate.promise; } });
+  const reset = rpc(runtime, 'host.settingsReset', {}, a);
+  await entered.promise;
+  assert.deepEqual(backend.saved.get('fixture').hostState, before);
+  assert.deepEqual(seen, []);
+  gate.resolve(); backend.gate(undefined);
+  assert.equal(await reset, null);
+  await complete.promise;
+  const durable = backend.saved.get('fixture').hostState;
+  assert.deepEqual(durable.persistent, {});
+  assert.deepEqual(durable.untilUpdate, {});
+  assert.equal(durable.artifactId, before.artifactId);
+  assert.equal(durable.transitionId, before.transitionId);
+  const defaults = { persistent: false, session: 'default', edition: 'default', password: '', __PRIVATE_token: '' };
+  assert.deepEqual((await rpc(runtime, 'settings', {}, a)).values, defaults);
+  assert.deepEqual((await rpc(runtime, 'settings', {}, b)).values, { ...defaults, session: 'B' });
+  assert.deepEqual(seen.map(value => value.key).sort(),
+    ['__PRIVATE_token', 'edition', 'obsolete', 'oldEdition', 'password', 'persistent', 'session']);
+  for (const event of seen) {
+    assert.deepEqual(event.newValue, { present: false });
+    assert.equal(event.oldValue.present, true);
+    assert.deepEqual(event.ctx.settings, defaults);
+  }
+  assert.deepEqual((await rpc(runtime, 'host.settingsExport', { includePrivatePreferences: true })).persistent, {});
+});
+
+test('reset retry clears the selected session on commit and background resets leave sessions alone', async () => {
+  const backend = persistence(), runtime = init({ storage: backend.storage });
+  await activate(runtime, v3Source({ methods }), 'one');
+  const a = await rpc(runtime, 'host.sessionBegin'), b = await rpc(runtime, 'host.sessionBegin');
+  await rpc(runtime, 'settingSet', { storageKey: 'session', value: 'A' }, a);
+  await rpc(runtime, 'settingSet', { storageKey: 'session', value: 'B' }, b);
+  await rpc(runtime, 'settingSet', { storageKey: 'persistent', value: true });
+  backend.fail(true);
+  await assert.rejects(rpc(runtime, 'host.settingsReset', {}, a), /commit failed/);
+  assert.deepEqual(backend.saved.get('fixture').hostState.persistent, { persistent: true });
+  backend.fail(false);
+  // The journal retries the rejected commit before the next write.
+  await rpc(runtime, 'settingSet', { storageKey: 'password', value: 'after-retry' });
+  assert.deepEqual(backend.saved.get('fixture').hostState.persistent, { password: 'after-retry' });
+  assert.equal((await rpc(runtime, 'settings', {}, a)).values.session, 'default');
+  await rpc(runtime, 'host.settingsReset');
+  assert.deepEqual(backend.saved.get('fixture').hostState.persistent, {});
+  assert.equal((await rpc(runtime, 'settings', {}, b)).values.session, 'B');
+});
