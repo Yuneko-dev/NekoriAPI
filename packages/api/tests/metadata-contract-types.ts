@@ -62,7 +62,7 @@ const staticLimits: PluginDefinition['rateLimits'] = [
     permits: 2,
     periodMs: 1000,
     intervalMs: 100,
-    match: url => url.hostname === 'example.org',
+    match: url => (url.hostname === 'example.org' ? 1 : 0),
   },
 ] as const;
 const dynamicLimits: PluginDefinition['rateLimits'] = input => {
@@ -72,12 +72,20 @@ const dynamicLimits: PluginDefinition['rateLimits'] = input => {
   return [
     {
       permits: settings.fast ? 4 : 1,
-      match: url => url.origin === new URL(baseUrl).origin,
+      match: url => (url.origin === new URL(baseUrl).origin ? 1 : 0),
     },
   ];
 };
-// @ts-expect-error Plugin request predicates must return boolean.
-const invalidMatcher: RateLimitRule = { permits: 1, match: () => 1 };
+const weightedMatcher: RateLimitRule = {
+  permits: 4,
+  match: url => (url.pathname === '/heavy' ? 4 : 0),
+};
+// @ts-expect-error Plugin request matchers return numbers, never strings.
+const invalidMatcher: RateLimitRule = { permits: 1, match: () => '1' };
+// @ts-expect-error Boolean predicates are not weighted numeric matchers.
+const booleanMatcher: RateLimitRule = { permits: 1, match: () => true };
+// @ts-expect-error Plugin request matchers must return synchronously.
+const asyncMatcher: RateLimitRule = { permits: 1, match: async () => 1 };
 // @ts-expect-error Rate-limit factories are synchronous.
 const asyncLimits: PluginDefinition['rateLimits'] = async () => [
   { permits: 1 },
@@ -116,6 +124,9 @@ void [
   compiled,
   staticLimits,
   dynamicLimits,
+  weightedMatcher,
   invalidMatcher,
+  booleanMatcher,
+  asyncMatcher,
   asyncLimits,
 ];

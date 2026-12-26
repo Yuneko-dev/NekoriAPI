@@ -50,7 +50,7 @@ test('rolling quota and FIFO admission are shared across source operations', asy
 test('a queued request keeps the matched URL, headers and body from the time of the call', async t => {
   const { runtime, calls, time } = await fixture(
     t,
-    "[{permits:1,periodMs:100,match:url=>url.pathname.startsWith('/api/')}]",
+    "[{permits:1,periodMs:100,match:url=>url.pathname.startsWith('/api/')?1:0}]",
     {
       methods: `async chapter({ctx}) {
         const url = new URL('/api/post', ctx.baseUrl);
@@ -82,9 +82,9 @@ test('only the first matching rule applies and unmatched requests have no quota'
   const { runtime, calls, time } = await fixture(
     t,
     `[
-    {permits:1,periodMs:100,match:url=>url.pathname.startsWith('/limited')},
-    {permits:10,periodMs:100,match:url=>url.pathname==='/limited-two'},
-    {permits:1,periodMs:100,match:url=>url.pathname==='/other'},
+    {permits:1,periodMs:100,match:url=>url.pathname.startsWith('/limited')?1:0},
+    {permits:10,periodMs:100,match:url=>url.pathname==='/limited-two'?1:0},
+    {permits:1,periodMs:100,match:url=>url.pathname==='/other'?1:0},
   ]`,
   );
   await rpc(runtime, 'search', { query: 'limited-one', page: 1 });

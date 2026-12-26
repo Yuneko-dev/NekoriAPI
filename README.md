@@ -76,12 +76,12 @@ Run `pnpm build` here after API source edits. Then choose the consumer:
   path if needed). This replaces files in the installed package with a snapshot. Repeat after
   rebuilding; use a clean frozen install to restore the pinned package. Neither Git pin nor
   lockfile tracks this override.
-- **nekori-plugins:** npm links `file:../NekoriAPI/packages/api`. Normal setup needs the sibling
-  API and `NekoriReader` checkouts at `package.json`'s `nekoriRevisions`, with the API built and
-  the reader built and packed before `npm ci` in `nekori-plugins`. `npm run check:pins` checks
-  both clean tracked revisions, the API link and build identity, and the reader artifact.
-  `npm run build:prepare` runs that check and builds the reader client, sources and assets.
-  For local API edits, `npm run dev:local-api` skips only the API Git revision/cleanliness check.
+- **nekori-plugins:** `npm run setup` checks out the revisions in `package.json` under
+  `.nekori/api` and `.nekori/reader` and links the SDK from `.nekori/api/packages/api`.
+  Build local API changes in that checkout with `npm run setup:api` from the plugin repository.
+  `npm run dev:local-api` skips only the API Git revision and cleanliness check.
+  For release builds, `npm run check:pins` verifies both revisions, the SDK link and build
+  identity, and the reader artifact.
   `npm run test:webview` exercises the [Electron browser backend](docs/webview.md#validation).
 
 ## Git repository contents

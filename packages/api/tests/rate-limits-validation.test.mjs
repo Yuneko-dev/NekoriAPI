@@ -49,22 +49,47 @@ test('invalid static rules and factory outputs fail before source requests can d
   }
 });
 
-test('match must return a boolean; throwing predicates fail without dispatch or quota admission', async t => {
+test('invalid match weights and throwing predicates fail without dispatch or quota admission', async t => {
+  const invalid = [
+    'undefined',
+    'null',
+    'true',
+    'false',
+    '"1"',
+    '{}',
+    '[]',
+    '1n',
+    'Symbol()',
+    'Promise.resolve(true)',
+    '-1',
+    '0.5',
+    'NaN',
+    'Infinity',
+    'Number.MAX_SAFE_INTEGER+1',
+    '3',
+  ];
   const { runtime, calls } = await fixture(
     t,
     `[
-    {permits:1,match:url=>{if(url.pathname==='/throws') throw new Error('predicate failed'); return url.pathname==='/number'?1:false}},
+    {permits:2,match:url=>{
+      if(url.pathname==='/throws') throw new Error('predicate failed');
+      if(url.pathname==='/valid') return 2;
+      return [${invalid.join(',')}][Number(url.pathname.slice(1))];
+    }},
   ]`,
   );
-  await assert.rejects(
-    rpc(runtime, 'search', { query: 'number', page: 1 }),
-    /boolean|match|predicate/i,
-  );
+  for (let index = 0; index < invalid.length; index++) {
+    await assert.rejects(
+      rpc(runtime, 'search', { query: String(index), page: 1 }),
+      /Rate limit match /,
+      invalid[index],
+    );
+  }
   await assert.rejects(
     rpc(runtime, 'search', { query: 'throws', page: 1 }),
     /predicate failed/,
   );
-  await rpc(runtime, 'search', { query: 'unmatched', page: 1 });
+  await rpc(runtime, 'search', { query: 'valid', page: 1 });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://example.org/unmatched');
+  assert.equal(calls[0].url, 'https://example.org/valid');
 });

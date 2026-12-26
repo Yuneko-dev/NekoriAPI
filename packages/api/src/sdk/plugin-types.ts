@@ -27,15 +27,19 @@ import type {
 } from './input-types';
 import type { Manifest } from './manifest-types';
 
-/** The first matching rule owns one request-start window across the loaded source. */
+/** The first matching rule charges its rolling budget when a request starts. */
 export interface RateLimitRule {
+  /** Total permit budget shared by all operations of the loaded source. */
   readonly permits: number;
   /** Rolling window in milliseconds. Defaults to one second. */
   readonly periodMs?: number;
   /** Minimum time between starts, even inside a burst. Defaults to zero. */
   readonly intervalMs?: number;
-  /** Omit for a catch-all. The URL is for matching only. */
-  readonly match?: (url: URL) => boolean;
+  /**
+   * Return a safe integer synchronously. Zero tries the next rule.
+   * A cost from 1 through permits selects this rule. Omit to charge 1 for every URL.
+   */
+  readonly match?: (url: URL) => number;
 }
 
 export interface PluginDefinition extends Manifest {

@@ -76,27 +76,36 @@ for custom actions, search, inputs, page handling and URL resolution.
 ### Limit requests made with ctx.fetch
 
 Put `rateLimits` in the plugin definition alongside `getSettings`. Omit it or use `[]` for
-unlimited requests. Put the most specific URL rules first. For example, this source allows
-two chapter requests per five seconds, spaced by at least one second. Its other requests
-share a separate budget of four starts per second.
+unlimited requests. Put the most specific URL rules first. This example shares a budget of
+four permits per second across page requests. A heavy page costs four permits and other
+pages cost one, with at least 100 ms between request starts.
 
 ```ts
 rateLimits: [
   {
-    permits: 2, periodMs: 5000, intervalMs: 1000,
-    match: url => url.hostname === 'api.example.org' && url.pathname.startsWith('/chapters/'),
+    permits: 4, periodMs: 1000, intervalMs: 100,
+    match: url => {
+      if (url.hostname !== 'api.example.org') return 0
+      return url.pathname.startsWith('/heavy-pages/') ? 4 : 1
+    },
   },
-  { permits: 4 },
 ],
 ```
 
-The first matching rule wins. Without `match`, a rule accepts every URL. Unmatched requests
-go straight to the host. Each rule has its own FIFO queue shared by all operations and sessions
-of the loaded source, including concurrent requests to different hosts matching that rule.
-Only starts count against the rolling window. Responses can finish in any order.
+`match` synchronously returns a number. `0` continues to the next rule. A safe integer from 1
+through the rule's `permits` selects it at that permit cost. An omitted `match` selects the rule
+at a cost of one permit. A thrown error or any other result, including a boolean, rejects the
+request before dispatch. Numeric matching requires a host with the updated weighted-limit runtime.
+
+The first matching rule wins. Unmatched requests go straight to the host. Each rule has its
+own FIFO queue and rolling permit budget shared by all operations and sessions of the loaded
+source, including requests to different hosts matching that rule. Each start spends its cost
+until its rolling window expires. A heavy request at the front can block lighter requests behind
+it. Responses can finish in any order. `intervalMs` applies once per request start, regardless
+of its permit cost.
+
 Use a positive safe integer for `permits`. Durations are integer milliseconds up to
 2,147,483,647. `periodMs` defaults to 1000 and must be positive. `intervalMs` defaults to zero.
-A predicate must synchronously return a boolean. A thrown error rejects that request.
 
 For a user-selectable policy, declare a persistent setting with `requiresRestart: true`.
 The following example assumes a switch named `slow`.
@@ -105,7 +114,7 @@ The following example assumes a switch named `slow`.
 rateLimits({ settings, baseUrl }) {
   if (!settings.slow) return [];
   const origin = new URL(baseUrl).origin;
-  return [{ permits: 1, periodMs: 2000, match: url => url.origin === origin }];
+  return [{ permits: 1, periodMs: 2000, match: url => url.origin === origin ? 1 : 0 }];
 },
 ```
 
@@ -115,7 +124,7 @@ needs those settings first, so its limits start after that initial call. Inspect
 the factory. Editing settings or reattaching the same loaded artifact leaves active rules
 and counters intact. A fresh load after unloading, replacement or restart creates new queues.
 
-The operation signal and request signal cancel queued work without spending a permit.
+The operation signal and request signal cancel queued work without spending permits.
 Waiting counts toward the operation timeout. Treat a request body as handed off when
 calling `ctx.fetch`. In particular, React Native can retain a reference to multipart data
 and binary buffers, so create a fresh body for each request instead of mutating it.

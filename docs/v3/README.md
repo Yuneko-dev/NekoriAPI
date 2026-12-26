@@ -298,32 +298,42 @@ There is no V3 `FilterAutocomplete`/`filter.input` event.
 ## Request limits
 
 Use definition-level `rateLimits` to control request starts through `ctx.fetch`. Rules are shared
-across operations/sessions of one loaded source. Each has its own FIFO queue and rolling window.
-The first matching rule wins; the last catch-all can cover all remaining traffic.
+across operations and sessions of one loaded source. Each has its own FIFO queue and rolling
+permit budget. The first matching rule wins, and unmatched requests go straight to the host.
+
+This example gives page requests a shared budget of four permits per second. Heavy pages cost
+four permits and other pages cost one.
 
 ```ts
 rateLimits: [
   {
-    permits: 2, periodMs: 5000, intervalMs: 1000,
-    match: url => url.hostname === 'api.example.org' && url.pathname.startsWith('/chapters/'),
+    permits: 4, periodMs: 1000, intervalMs: 100,
+    match: url => {
+      if (url.hostname !== 'api.example.org') return 0
+      return url.pathname.startsWith('/heavy-pages/') ? 4 : 1
+    },
   },
-  { permits: 4 },
 ],
 ```
 
-`permits` is a positive safe integer. `periodMs` defaults to 1000 and must be positive.
-`intervalMs` defaults to zero and sets minimum spacing even inside a burst. Durations are integer
-milliseconds no greater than 2,147,483,647. `match` synchronously returns a boolean; omission
-matches everything. An unmatched request goes straight to the host. A thrown predicate rejects
-the request. Only starts spend permits; response completion order is unrestricted.
+`match` synchronously returns a number. `0` continues to the next rule. A safe integer from 1
+through the rule's `permits` selects it at that permit cost. Omitting `match` selects the rule at
+a cost of one permit. A thrown error or any other result, including a boolean, rejects the request
+before dispatch. Numeric matching requires a host with the updated weighted-limit runtime.
 
-For a settings-dependent policy, use the synchronous factory form:
+`permits` is a positive safe integer. `periodMs` defaults to 1000 and must be positive.
+Each request start spends its cost until its rolling window expires. FIFO order means a heavy
+request can block lighter requests behind it. `intervalMs` defaults to zero and sets minimum
+spacing once per request start, regardless of cost. Durations are integer milliseconds no greater
+than 2,147,483,647. Response completion order is unrestricted.
+
+For a settings-dependent policy, use the synchronous factory form.
 
 ```ts
 rateLimits({ settings, baseUrl }) {
   if (settings.slow !== true) return [];
   const origin = new URL(baseUrl).origin;
-  return [{ permits: 1, periodMs: 2000, match: url => url.origin === origin }];
+  return [{ permits: 1, periodMs: 2000, match: url => url.origin === origin ? 1 : 0 }];
 },
 ```
 
@@ -334,7 +344,7 @@ the factory. Editing settings or reattaching the same loaded artifact does not r
 Unloading then loading, replacing the source or restarting creates fresh queues.
 
 Queued requests follow both the operation signal and any request signal; cancellation before start
-spends no permit. Queue waiting counts against the operation timeout. Treat bodies as handed off at
+spends no permits. Queue waiting counts against the operation timeout. Treat bodies as handed off at
 `ctx.fetch`: make a fresh body per request and do not mutate binary/multipart buffers afterward.
 The rules match the original URL before forwarding/redirects; they do not limit global fetch,
 legacy helpers, WebViews, cover loading or reader media. They are runtime-local and not exported

@@ -34,7 +34,7 @@ test('production context uses bound standard fetch, reads real HTTP bodies, and 
   });
   await runtime.load('fixture', v3Source({
     manifest: { baseUrl: base, hostPermissions: ['http://127.0.0.1/*'] },
-    methods: `rateLimits:[{permits:1,periodMs:25,match:url=>url.hostname==='127.0.0.1'}],
+    methods: `rateLimits:[{permits:1,periodMs:25,match:url=>url.hostname==='127.0.0.1'?1:0}],
     async search({ctx,query,page}) {
       require('@fixture/probe').capture(ctx);
       ctx.storage.set('last',query);
