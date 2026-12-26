@@ -98,7 +98,7 @@ Use a positive safe integer for `permits`. Durations are integer milliseconds up
 2,147,483,647. `periodMs` defaults to 1000 and must be positive. `intervalMs` defaults to zero.
 A predicate must synchronously return a boolean. A thrown error rejects that request.
 
-For a user-selectable policy, declare a persistent setting and label it “Restart to apply”.
+For a user-selectable policy, declare a persistent setting with `requiresRestart: true`.
 The following example assumes a switch named `slow`.
 
 ```ts
@@ -363,6 +363,14 @@ hashes the compiled code. These IDs are independent of the manifest version and 
 | `persistent` (default) | Protected overrides survive reloads and accepted updates. |
 | `session` | Writes require an active workflow. Other workflows and background calls see their own values or defaults. End, unload or a changed activation clears the session. |
 | `until-update` | Writes require a verified accepted artifact. A changed activation clears these overrides; restart, inspection and same-artifact attachment do not. |
+
+Setting value fields support optional boolean `requiresRestart`. Set it to `true` for host-visible
+restart/reload guidance when a setting configures load-time behavior. Omitted or `false` carries
+no such guidance. Writes and observer delivery remain immediate. The flag is not allowed on
+filters or layout nodes, and `true` is invalid with `persistence: 'session'`, because unloading or
+restarting discards that workflow's overrides. Persistent and UntilUpdate overrides survive restart.
+Number/Range already support integer values with `step: 1` and an integer `min` (or no `min`);
+hosts format the numeric display.
 
 `host.settingsExport` requires boolean `includePrivatePreferences` and returns
 `{schemaVersion:1,pluginId,persistent,untilUpdate?:{artifactId,values}}`. Sessions are excluded.

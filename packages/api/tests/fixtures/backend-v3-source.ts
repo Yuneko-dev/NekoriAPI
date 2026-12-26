@@ -13,6 +13,7 @@ import {
   OutputTarget,
   PluginLanguage,
   type PluginDefinition,
+  type SettingNode,
   WorkStatus,
 } from '@nekori/api/plugin';
 
@@ -182,7 +183,9 @@ const definition: PluginDefinition = {
     return inputs;
   },
   getSettings() {
-    return inputs;
+    return inputs.map((node): SettingNode => 'key' in node
+      ? { ...node, requiresRestart: true }
+      : node);
   },
   async search({ query, page, filters }) {
     searchPages.push(page);

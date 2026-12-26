@@ -266,6 +266,13 @@ moving settings into arbitrary plugin storage keys.
 | `Session` | Writes require an active host workflow. Other workflows/background calls see their own overrides or defaults. Session end, unload or changed activation clears them. |
 | `UntilUpdate` | Writes require a verified accepted artifact. Changed activation clears them; restart and same-artifact attachment preserve them. |
 
+Setting value fields may declare `requiresRestart: true` so hosts can show restart/reload guidance.
+Omitted or `false` means no restart guidance. The flag does not defer writes or change observers;
+use it for load-time configuration such as the base URL or rate-limit factory. It is invalid on
+filters, Group/Separator nodes, or Session settings whose values would be lost on unload/restart.
+Persistent and UntilUpdate overrides survive restart. Use `step: 1` with an integer `min` (or no
+`min`) for integer-only Number/Range values; numeric display formatting belongs to the host.
+
 The host owns settings UI, writes, workflow tokens and accepted artifacts. A minimal custom host
 may not implement the workflow needed to edit Session/UntilUpdate fields. `ctx.settings` contains
 the host-selected effective view; it is not an API for writing settings. The
@@ -320,7 +327,7 @@ rateLimits({ settings, baseUrl }) {
 },
 ```
 
-Declare `slow` as a persistent Switch setting and label it “Restart to apply”. The factory runs
+Declare `slow` as a persistent Switch setting with `requiresRestart: true`. The factory runs
 once on production load after initial settings and base URL resolution. Static limits cover initial
 `getSettings` requests; factory limits cannot apply until those settings resolve. Inspection skips
 the factory. Editing settings or reattaching the same loaded artifact does not reset rules/counters.

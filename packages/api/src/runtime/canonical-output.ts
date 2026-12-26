@@ -169,7 +169,13 @@ function schemaNodes(nodes: readonly SettingNode[]): any[] {
         children: schemaNodes(node.children),
       };
     if (node.type === 'separator') return { type: node.type };
-    const result = pick(node, ['type', 'key', 'label', 'persistence']);
+    const result = pick(node, [
+      'type',
+      'key',
+      'label',
+      'persistence',
+      'requiresRestart',
+    ]);
     result.defaultValue = cloneJsonValue(node.defaultValue);
     switch (node.type) {
       case InputType.Text:

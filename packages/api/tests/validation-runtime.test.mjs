@@ -7,6 +7,28 @@ import {
   isAllowedWorkContentType,
 } from '../src/sdk.ts';
 import { v3Source } from './plugin-fixtures.mjs';
+import { validateFilters, validateSettings } from '../src/schema/schema.ts';
+
+test('restart guidance belongs only to durable setting leaves', () => {
+  const field = { type: 'switch', key: 'slow', label: 'Slow', defaultValue: false };
+  for (const requiresRestart of [undefined, false, true]) {
+    for (const persistence of [undefined, 'persistent', 'until-update'])
+      validateSettings([{
+        ...field,
+        ...(persistence === undefined ? {} : { persistence }),
+        ...(requiresRestart === undefined ? {} : { requiresRestart }),
+      }]);
+  }
+  validateSettings([{ ...field, persistence: 'session', requiresRestart: false }]);
+  for (const requiresRestart of ['true', 1, null, {}, []])
+    assert.throws(() => validateSettings([{ ...field, requiresRestart }]), /boolean/);
+  for (const requiresRestart of [false, true]) {
+    assert.throws(() => validateFilters([{ ...field, requiresRestart }]), /Filter/);
+    for (const layout of [{ type: 'separator' }, { type: 'group', label: 'Group', children: [] }])
+      assert.throws(() => validateSettings([{ ...layout, requiresRestart }]), /Layout/);
+  }
+  assert.throws(() => validateSettings([{ ...field, persistence: 'session', requiresRestart: true }]), /Session/);
+});
 
 test('JavaScript settings authors receive runtime schema validation before defaults run', async () => {
   const schemas = [

@@ -281,8 +281,11 @@ test('canonical filter and setting reads retain every rich input kind, nested or
   const expected = { definitions, values: defaults };
   assert.deepEqual(await call(runtime, 'filters'), expected);
   assert.deepEqual(await loaded.filters(), expected);
-  assert.deepEqual(await call(runtime, 'settings'), expected);
-  assert.deepEqual(await loaded.settings(), expected);
+  const settings = { ...expected, definitions: definitions.map(node => 'key' in node
+    ? { ...node, requiresRestart: true }
+    : node) };
+  assert.deepEqual(await call(runtime, 'settings'), settings);
+  assert.deepEqual(await loaded.settings(), settings);
 });
 
 test('direct chapter page N and canonical chapter content retain raw owning identities and primitive data', async t => {

@@ -103,8 +103,9 @@ export default definePlugin({
   getSettings: () => [{
     type: InputType.Switch,
     key: 'slow',
-    label: 'Use slower requests (restart to apply)',
+    label: 'Use slower requests',
     defaultValue: false,
+    requiresRestart: true,
   }],
   rateLimits: ({ settings }) => [{
     permits: settings.slow === true ? 1 : 2,

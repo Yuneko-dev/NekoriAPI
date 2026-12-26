@@ -408,8 +408,8 @@ test('only fields belonging to each schema variant can cross the nested boundary
       methods: `
     async getSettings(){return [{type:'group',label:'Settings',raw:{secret:true},children:[
       {type:'separator',options:[{label:{secret:true},value:{secret:true}}]},
-      {type:'text',key:'text',label:'Text',defaultValue:'',min:{secret:true},options:[{label:{secret:true},value:{secret:true}}],autocomplete:false,persistence:'persistent'},
-      {type:'number',key:'number',label:'Number',defaultValue:0,min:0,max:10,step:1,options:[{label:{secret:true},value:{secret:true}}]},
+      {type:'text',key:'text',label:'Text',defaultValue:'',min:{secret:true},options:[{label:{secret:true},value:{secret:true}}],autocomplete:false,persistence:'persistent',requiresRestart:true},
+      {type:'number',key:'number',label:'Number',defaultValue:0,min:0,max:10,step:1,requiresRestart:false,options:[{label:{secret:true},value:{secret:true}}]},
       {type:'xcheckbox',key:'exclusions',label:'Exclusions',defaultValue:{include:['a'],exclude:[]},options:[{label:'A',value:'a',site:'hidden'}],min:{secret:true}},
     ]}]},
     async getFilters(){return [{type:'text',key:'query',label:'Query',defaultValue:'',autocomplete:true,min:{secret:true}}]},
@@ -431,6 +431,7 @@ test('only fields belonging to each schema variant can cross the nested boundary
             defaultValue: '',
             autocomplete: false,
             persistence: 'persistent',
+            requiresRestart: true,
           },
           {
             type: 'number',
@@ -440,6 +441,7 @@ test('only fields belonging to each schema variant can cross the nested boundary
             min: 0,
             max: 10,
             step: 1,
+            requiresRestart: false,
           },
           {
             type: 'xcheckbox',

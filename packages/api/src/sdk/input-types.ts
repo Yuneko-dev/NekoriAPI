@@ -72,7 +72,11 @@ export type FilterNode =
     }
   | { readonly type: InputType.Separator };
 export type SettingNode =
-  | (ValueField & { readonly persistence?: SettingPersistence })
+  | (ValueField & {
+      readonly persistence?: SettingPersistence;
+      /** Host restart/reload guidance; does not defer writes or change observers. */
+      readonly requiresRestart?: boolean;
+    })
   | {
       readonly type: InputType.Group;
       readonly label: string;
@@ -80,4 +84,4 @@ export type SettingNode =
     }
   | { readonly type: InputType.Separator };
 // Dynamic schemas cannot infer remote option values as compile-time literal unions.
-// Leaf keys are unique across the tree; group/separator have no value or persistence.
+// Leaf keys are unique; group/separator have no value, persistence or restart flag.

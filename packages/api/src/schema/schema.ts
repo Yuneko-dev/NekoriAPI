@@ -10,9 +10,7 @@ import { member, record, text } from './assertions';
 import { validateFieldValue } from './input-value';
 import { cloneJsonValue, snapshotValues } from './values';
 
-export type SchemaLeaf = ValueField & {
-  readonly persistence?: SettingPersistence;
-};
+export type SchemaLeaf = Extract<SettingNode, ValueField>;
 export type InputSchema = readonly (FilterNode | SettingNode)[];
 
 export function validateOptions(
@@ -44,9 +42,16 @@ export function validateSchema(
       record(node, 'Schema node');
       member(node.type, Object.values(InputType), 'input type');
       if (node.type === InputType.Group || node.type === InputType.Separator) {
-        for (const key of ['key', 'defaultValue', 'persistence'])
+        for (const key of [
+          'key',
+          'defaultValue',
+          'persistence',
+          'requiresRestart',
+        ])
           if (node[key] !== undefined)
-            throw new Error('Layout nodes cannot have values or persistence');
+            throw new Error(
+              'Layout nodes cannot have values, persistence or restart flags',
+            );
         if (node.type === InputType.Group) {
           text(node.label, 'Group label');
           walk(node.children, depth + 1);
@@ -69,6 +74,17 @@ export function validateSchema(
           Object.values(SettingPersistence),
           'setting persistence',
         );
+      }
+      if (node.requiresRestart !== undefined) {
+        if (kind !== 'setting')
+          throw new Error('Filter nodes cannot declare requiresRestart');
+        if (typeof node.requiresRestart !== 'boolean')
+          throw new Error('Setting requiresRestart must be boolean');
+        if (
+          node.requiresRestart &&
+          node.persistence === SettingPersistence.Session
+        )
+          throw new Error('Session settings cannot require a restart');
       }
       if (
         node.autocomplete !== undefined &&
