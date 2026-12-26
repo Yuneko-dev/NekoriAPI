@@ -12,6 +12,7 @@ import {
   parseHostPermission,
   snapshotHostPermissions,
 } from './host-permissions';
+import { readRateLimits } from './rate-limits';
 
 /** HTTP(S) MV3 syntax only; authorization is a managed capability's responsibility. */
 export function validateHostPermission(value: unknown): void {
@@ -64,6 +65,9 @@ export function validatePluginDefinition(
 ): asserts value is PluginDefinition {
   validateManifest(value);
   const definition = value as unknown as Record<string, unknown>;
+  const limits = definition.rateLimits;
+  if (limits !== undefined && typeof limits !== 'function')
+    readRateLimits(limits);
   for (const name of ['renderHomepage', 'details', 'chapter'])
     if (typeof definition[name] !== 'function')
       throw new Error(`${name} method is required`);

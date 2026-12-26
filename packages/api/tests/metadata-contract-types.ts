@@ -9,6 +9,7 @@ import type {
   ImageRequestInit,
   Manifest,
   PluginDefinition,
+  RateLimitRule,
 } from '../src/sdk';
 
 declare const metadata: RuntimeMetadata;
@@ -48,10 +49,43 @@ metadata.hostPermissions?.push('<all_urls>');
 metadata.hostPermissions = [];
 
 const fallbackManifest: Manifest = {
-  apiVersion: 3, id: 'source', name: 'Source', version: '3',
-  baseUrl: 'https://example.org', assets: { icon: 'icon.png' },
+  apiVersion: 3,
+  id: 'source',
+  name: 'Source',
+  version: '3',
+  baseUrl: 'https://example.org',
+  assets: { icon: 'icon.png' },
 };
 const emptyHomepage: PluginDefinition['renderHomepage'] = async () => [];
+const staticLimits: PluginDefinition['rateLimits'] = [
+  {
+    permits: 2,
+    periodMs: 1000,
+    intervalMs: 100,
+    match: url => url.hostname === 'example.org',
+  },
+] as const;
+const dynamicLimits: PluginDefinition['rateLimits'] = input => {
+  // @ts-expect-error A factory receives a readonly resolved base URL.
+  input.baseUrl = 'https://changed.example';
+  const { settings, baseUrl } = input;
+  return [
+    {
+      permits: settings.fast ? 4 : 1,
+      match: url => url.origin === new URL(baseUrl).origin,
+    },
+  ];
+};
+// @ts-expect-error Plugin request predicates must return boolean.
+const invalidMatcher: RateLimitRule = { permits: 1, match: () => 1 };
+// @ts-expect-error Rate-limit factories are synchronous.
+const asyncLimits: PluginDefinition['rateLimits'] = async () => [
+  { permits: 1 },
+];
+// @ts-expect-error Request limits are execution configuration, never runtime metadata.
+metadata.rateLimits;
+// @ts-expect-error Request limits are absent from authored identity metadata.
+fallbackManifest.rateLimits;
 const defaultOrigin: ChapterPayload = { origin: null };
 const compiled: CompiledHostPermissions = [
   { scheme: 'https', host: 'example.org', subdomains: false, port: '443' },
@@ -80,4 +114,8 @@ void [
   emptyHomepage,
   defaultOrigin,
   compiled,
+  staticLimits,
+  dynamicLimits,
+  invalidMatcher,
+  asyncLimits,
 ];

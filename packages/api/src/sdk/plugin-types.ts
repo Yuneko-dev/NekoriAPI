@@ -26,8 +26,26 @@ import type {
   Values,
 } from './input-types';
 import type { Manifest } from './manifest-types';
+
+/** The first matching rule owns one request-start window across the loaded source. */
+export interface RateLimitRule {
+  readonly permits: number;
+  /** Rolling window in milliseconds. Defaults to one second. */
+  readonly periodMs?: number;
+  /** Minimum time between starts, even inside a burst. Defaults to zero. */
+  readonly intervalMs?: number;
+  /** Omit for a catch-all. The URL is for matching only. */
+  readonly match?: (url: URL) => boolean;
+}
+
 export interface PluginDefinition extends Manifest {
   readonly imageRequestInit?: ImageRequestInit; // LNReader-compatible defaults incl UA.
+  /** A factory runs once after load-time settings and base URL resolution. Reload to apply edits. */
+  readonly rateLimits?:
+    | readonly RateLimitRule[]
+    | ((
+        input: Pick<Context, 'settings' | 'baseUrl'>,
+      ) => readonly RateLimitRule[]);
   renderHomepage(ctx: Context): Awaitable<readonly HomepageEntry[]>;
   getFilters?(ctx: Context): Awaitable<readonly FilterNode[]>;
   getSettings?(

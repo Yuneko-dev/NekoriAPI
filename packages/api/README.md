@@ -70,6 +70,57 @@ export default definePlugin({
 See the [SDK contracts](src/sdk/plugin-types.ts) and [full fixture](tests/fixtures/backend-v3-source.ts)
 for custom actions, search, inputs, page handling and URL resolution.
 
+### Limit requests made with ctx.fetch
+
+Put `rateLimits` in the plugin definition alongside `getSettings`. Omit it or use `[]` for
+unlimited requests. Put the most specific URL rules first. For example, this source allows
+two chapter requests per five seconds, spaced by at least one second. Its other requests
+share a separate budget of four starts per second.
+
+```ts
+rateLimits: [
+  {
+    permits: 2, periodMs: 5000, intervalMs: 1000,
+    match: url => url.hostname === 'api.example.org' && url.pathname.startsWith('/chapters/'),
+  },
+  { permits: 4 },
+],
+```
+
+The first matching rule wins. Without `match`, a rule accepts every URL. Unmatched requests
+go straight to the host. Each rule has its own FIFO queue shared by all operations and sessions
+of the loaded source, including concurrent requests to different hosts matching that rule.
+Only starts count against the rolling window. Responses can finish in any order.
+Use a positive safe integer for `permits`. Durations are integer milliseconds up to
+2,147,483,647. `periodMs` defaults to 1000 and must be positive. `intervalMs` defaults to zero.
+A predicate must synchronously return a boolean. A thrown error rejects that request.
+
+For a user-selectable policy, declare a persistent setting and label it “Restart to apply”.
+The following example assumes a switch named `slow`.
+
+```ts
+rateLimits({ settings, baseUrl }) {
+  if (!settings.slow) return [];
+  const origin = new URL(baseUrl).origin;
+  return [{ permits: 1, periodMs: 2000, match: url => url.origin === origin }];
+},
+```
+
+The synchronous factory runs once on production load with the initial effective settings
+and resolved base URL. Static rules also cover the initial `getSettings` fetches. A factory
+needs those settings first, so its limits start after that initial call. Inspection skips
+the factory. Editing settings or reattaching the same loaded artifact leaves active rules
+and counters intact. A fresh load after unloading, replacement or restart creates new queues.
+
+The operation signal and request signal cancel queued work without spending a permit.
+Waiting counts toward the operation timeout. Treat a request body as handed off when
+calling `ctx.fetch`. In particular, React Native can retain a reference to multipart data
+and binary buffers, so create a fresh body for each request instead of mutating it.
+Rules apply to the URL given to `ctx.fetch`
+before host forwarding and redirects. They do not control global fetch, legacy helpers,
+WebViews, cover loaders or reader media. Rules stay local to the runtime and are omitted
+from catalogs, installed metadata and RPC responses.
+
 ## Initialize a host
 
 ```ts

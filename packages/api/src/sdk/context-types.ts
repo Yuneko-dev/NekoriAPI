@@ -40,7 +40,8 @@ export interface Context extends OperationLifetime {
   readonly core: CoreIdentity;
   readonly baseUrl: string; // V3 address pinned from successful load until replacement or restart.
   readonly settings: Values; // Effective immutable snapshot, not a live getter.
-  readonly fetch: typeof fetch; // RN fetch supplied by the SAME core, not Electron fetch.
+  /** Host fetch with operation cancellation and this loaded source's rate limits. */
+  readonly fetch: typeof fetch;
   readonly storage: PluginStorage;
 }
 export interface SettingsDefinitionContext extends OperationLifetime {

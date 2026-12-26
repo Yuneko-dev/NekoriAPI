@@ -34,7 +34,8 @@ test('production context uses bound standard fetch, reads real HTTP bodies, and 
   });
   await runtime.load('fixture', v3Source({
     manifest: { baseUrl: base, hostPermissions: ['http://127.0.0.1/*'] },
-    methods: `async search({ctx,query,page}) {
+    methods: `rateLimits:[{permits:1,periodMs:25,match:url=>url.hostname==='127.0.0.1'}],
+    async search({ctx,query,page}) {
       require('@fixture/probe').capture(ctx);
       ctx.storage.set('last',query);
       const controller=new AbortController();
@@ -56,4 +57,31 @@ test('production context uses bound standard fetch, reads real HTTP bodies, and 
   const after = await runtime.call('plugin.search', { id: 'fixture', query: 'after', page: 1 });
   assert.equal(after.items[0].path, '/after');
   assert.deepEqual(requests, ['/one', '/slow', '/after']);
+});
+
+test('paced fetch sends the original multipart boundary and streams a Request body once', { timeout: 5000 }, async t => {
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', req.headers['content-type']);
+    req.pipe(res);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const runtime = init();
+  const source = await runtime.load('fixture', v3Source({
+    manifest: { baseUrl: `http://127.0.0.1:${server.address().port}` },
+    methods: `rateLimits:[{permits:1,periodMs:25}],
+      async chapter({ctx}) {
+        const form = new FormData();
+        form.append('name', 'Nekori');
+        const text = new Request(ctx.baseUrl, {method:'POST',body:'reader'});
+        const [first, second] = await Promise.all([
+          ctx.fetch(ctx.baseUrl, {method:'POST',body:form}),
+          ctx.fetch(text),
+        ]);
+        return {state:'ready',html:(await first.formData()).get('name')+' '+await second.text()};
+      },`,
+  }));
+  const chapter = await source.chapter({ path: 'post', work: 'work' });
+  assert.equal(chapter.html, 'Nekori reader');
 });

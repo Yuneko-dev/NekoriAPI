@@ -14,6 +14,7 @@ import {
   createOperationScope,
   NekoriEvents,
   OperationCancelledError,
+  type SourcePlugin,
 } from '../sdk';
 import { bindOperationStorage } from '../sdk/operation-storage';
 import { createWebViewAPI } from '../webview/api';
@@ -25,6 +26,7 @@ import { type LoadedSource, loadedSource } from './loaded-source';
 import { createMemoryStorage } from './memory-storage';
 import { methods } from './methods';
 import { type OperationOptions } from './operation-context';
+import { rateLimitedFetch } from './rate-limited-fetch';
 import {
   type PreparedSession,
   type SettingsNotice,
@@ -567,6 +569,11 @@ export function init(host: HostBindings = {}) {
       value.permissions = snapshotHostPermissions(raw.hostPermissions);
       const declaredBaseUrl = value.runtime.declaredBaseUrl;
       value.policy = compileRequestPolicy(value.permissions, declaredBaseUrl);
+      // Each generation owns its fetch binding. Reattaching the same artifact keeps the queue.
+      const limits =
+        legacy || value.inspect ? undefined : (raw as SourcePlugin).rateLimits;
+      if (limits !== undefined && typeof limits !== 'function')
+        value.bindings.fetch = rateLimitedFetch(rawFetch, limits);
       // Inspection reads static metadata only; it must not run the production resolver.
       if (value.inspect && !legacy) value.resolvedBaseUrl = declaredBaseUrl;
       const snapshot =
@@ -578,9 +585,19 @@ export function init(host: HostBindings = {}) {
       try {
         metadata = await value.runtime.metadata({
           ...options(value, snapshot, linked.signal),
-          // Reuse the validated bootstrap schema for Ready; getSettings may itself access the network.
-          context: (_ctx, schema) => {
+          // Ready reuses this schema. A dynamic limit needs the initial getSettings result first.
+          context: (ctx, schema) => {
             value.readySchema = schema;
+            if (typeof limits === 'function')
+              value.bindings.fetch = rateLimitedFetch(
+                rawFetch,
+                limits(
+                  Object.freeze({
+                    settings: ctx.settings,
+                    baseUrl: ctx.baseUrl,
+                  }),
+                ),
+              );
           },
         });
       } finally {
