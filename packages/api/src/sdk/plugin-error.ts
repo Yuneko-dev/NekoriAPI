@@ -1,3 +1,4 @@
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export enum PluginError {
   Captcha = 'Captcha error, please open in webview',
   Cloudflare = 'Cloudflare is blocking requests. Try again later.',
@@ -11,20 +12,24 @@ export enum PluginError {
   NetworkError = 'Could not reach site, please try to open in webview.',
 }
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export type PluginErrorCode = `${PluginError}`;
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export type PluginErrorOptions = {
   status?: number;
   message?: string;
   url?: string;
 };
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export type PluginErrorInstance = Error & {
   code: PluginErrorCode;
   status?: number;
   url?: string;
 };
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export type CheckResponseOptions = {
   search?: boolean;
   notFoundCode?: PluginErrorCode;
@@ -66,6 +71,7 @@ function getHostnameBase(url: string): string {
   return parts.join('.');
 }
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function createPluginError(
   code: PluginErrorCode,
   options?: PluginErrorOptions,
@@ -83,6 +89,7 @@ export function createPluginError(
   return error;
 }
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function httpError(
   status: number,
   message?: string,
@@ -100,6 +107,7 @@ export function httpError(
   });
 }
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function checkResponse(
   response: Response,
   options?: CheckResponseOptions,
@@ -117,6 +125,10 @@ export function checkResponse(
   throw httpError(response.status, options?.message, response.url || undefined);
 }
 
+/**
+ * LNReader challenge heuristic, retained for compatibility. Not recommended for new V3 plugins.
+ * A legitimate redirect to another subdomain can be classified as a challenge.
+ */
 export function isChallengeHtml(
   html: string,
   requestUrl?: string,
@@ -139,6 +151,10 @@ export function isChallengeHtml(
   );
 }
 
+/**
+ * LNReader challenge heuristic, retained for compatibility. Not recommended for new V3 plugins.
+ * A legitimate redirect to another subdomain can be classified as a challenge.
+ */
 export function assertNoChallenge(
   html: string,
   requestUrl?: string,
@@ -154,6 +170,7 @@ export function assertNoChallenge(
   }
 }
 
+/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function isPluginError(error: unknown): error is PluginErrorInstance {
   if (!(error instanceof Error)) {
     return false;

@@ -359,18 +359,15 @@ to catalogs or metadata. See [rule types](../../packages/api/src/sdk/plugin-type
 
 ## Errors and cancellation
 
-`fetch` does not reject merely because HTTP status is 404 or 429. Call `checkResponse(response)`
-before parsing. It returns a successful response or throws a classified plugin error. Use
-`{notFoundCode: PluginError.ChapterNotFound}` / `NovelNotFound` when appropriate.
-`{search: true}` allows a 404 through for a site where it means no search results; explicitly
-return an empty page afterward instead of parsing an error document as normal HTML.
+`fetch` does not reject merely because HTTP status is 404 or 429. Check the response status
+before parsing and handle site-specific meanings explicitly. Preserve failures: do not turn
+authentication errors, cancellation, bad markup or transport failures into successful empty
+chapters/pages.
 
-`assertNoChallenge(html, requestedUrl?, responseUrl?, message?)` detects known challenge HTML
-heuristically; it is not a browser challenge solver. `createPluginError(PluginError.EmptyContent)`
-is useful when required selectors are missing. `isPluginError(error)` identifies SDK-classified
-errors. Use the [error helper signatures](../../packages/api/src/sdk/plugin-error.ts) rather than
-inventing numeric SDK codes. Preserve failures: do not turn authentication errors, cancellation,
-bad markup or transport failures into successful empty chapters/pages.
+The [LNReader-compatible error helpers](../../packages/api/src/sdk/plugin-error.ts), including
+`PluginError`, `checkResponse`, `isChallengeHtml` and `assertNoChallenge`, are retained for
+compatibility and are not recommended for new V3 plugins. Their challenge heuristic can flag
+legitimate redirects between subdomains. Prefer explicit HTTP and site-specific checks.
 
 Use `ctx.fetch`, pass `ctx.signal` to external managed work such as `webview.run`, and await it.
 `delay(ms, ctx.signal)` is a cancellable host-task delay; `yieldToHost(ctx.signal)` cooperatively

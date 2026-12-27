@@ -18,7 +18,8 @@ Git artifact and host integration separately; it provides no sandbox, native or 
 
 These are the complete public package entries. Legacy/runtime/helper deep-import subpaths and
 native-DTO aliases are not supported. Plugin `require('@libs/*')` compatibility modules are supplied
-at evaluation time; they are not public package subpaths or host RPCs. The same distinction applies
+at evaluation time; they are not public package subpaths or host RPCs. They preserve LNReader
+behavior and are not recommended for new V3 plugins. The same distinction applies
 to the virtual [plugin WebView](../../docs/webview.md). Missing optional modules warn and return
 `undefined`. The runtime executes the bundle as JavaScript. Only load code the host trusts.
 
