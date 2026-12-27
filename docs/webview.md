@@ -33,7 +33,7 @@ export function readExample(ctx: Context) {
 
 ## Eight APIs
 
-- `webview.run(options, callback)`: one owned page, hidden initially; closes on callback completion, failure, timeout, source retirement or cancellation. Default overall timeout 30,000 ms, including creation and interaction; zero expires immediately. Optional `userAgent`, otherwise host default. Optional `allowedOrigin` (credential-free HTTP(S) origin with port 1–65535) restricts `page.load` and `page.loadHtml` to that normalized origin (`WEBVIEW_NAVIGATION_BLOCKED` on mismatch) and is forwarded to the backend.
+- `webview.run(options, callback)`: one owned page, hidden initially; closes on callback completion, failure, timeout, source retirement or cancellation. Default overall timeout 30,000 ms, including creation and interaction; zero expires immediately. Optional `userAgent`, otherwise host default.
 - `page.load(url, {headers?,waitUntil?})`: HTTP(S) GET navigation. Default `domcontentloaded`; also accepts `load`. Redirects are followed. HTTP error pages remain readable; network errors reject. Headers are navigation headers, not a promise of headers on every browser request.
 - `page.loadHtml(html, {baseURL,waitUntil?})`: supplied HTML with an explicit HTTP(S) origin/base URL. Does not fetch that document URL. Subresources may use the network.
 - `page.evaluate<T>(script, args?)`: script is a JavaScript async-function **body**, with `args` as JSON; supports `await` and `return`. Returns JSON only; absent return becomes null. DOM nodes, functions, BigInt, non-finite numbers, cycles and binary/native handles reject. Generic T provides author typing, not runtime shape validation.
@@ -47,10 +47,9 @@ Pass JSON data through `args` (omitted means `null`); page code cannot capture p
 Timeouts and intervals are finite milliseconds from 0 to 2,147,483,647; the polling interval must
 be greater than zero. Await navigation before evaluating. A page handle expires when `run` ends.
 
-Both `load` and `loadHtml` require credential-free HTTP(S) URLs with valid ports (1–65535). When
-`allowedOrigin` is set on `run`, both methods reject mismatched origins with
-`WEBVIEW_NAVIGATION_BLOCKED` before calling the backend, and hosts receive the normalized origin to
-restrict document navigation and messaging. A host opting in to
+Both `load` and `loadHtml` require credential-free HTTP(S) URLs. A V3 session can navigate
+between sites. The former `allowedOrigin` option is ignored by existing bundles that still pass it.
+Keep secrets out of document-start scripts, which also run after navigation. A host opting in to
 [permission checks](../packages/api/README.md#permissions-and-document-storage) also checks the
 initial URL or `baseURL`. Permission checks alone do not limit browser redirects or subresource
 requests.
@@ -67,14 +66,16 @@ with rendered document HTML, not a fetch `Response`. The initial URL and snapsho
 the configured site's origin. Each hidden read waits for `load` and has its own 15,000 ms default
 budget, including a default 300 ms settle delay.
 
-With a selector, `ok` means at least one match had nonblank text. A selector timeout can still
-return `ok:false` if time remains to capture the page; the overall deadline rejects. Without a
-selector, ordinary reported HTTP errors reject. If the snapshot looks like a challenge, the adapter
-can open a separate visible page for up to 180,000 ms, polling until the page has nonblank
-non-challenge HTML, then retry the hidden read once. User cancellation, timeout, missing Activity or
-destroyed Activity during that prompt returns the original snapshot with `ok: false`. If the single
-hidden retry still returns challenge HTML (even with HTTP 200), the adapter returns that snapshot
-with `ok: false`. This is bounded interaction, not an automatic solver.
+Hidden reads run one at a time. With a selector, `ok` means a match has nonblank text, even
+on HTTP error pages. Selector expiry can return `ok: false` if the overall deadline has not elapsed.
+Without a selector, HTTP errors reject except for challenge pages with status 403, 429 or 503.
+
+Verification uses a separate visible page. It can navigate between origins and must finish on
+the original origin with a fully loaded page clear of challenge indicators. Concurrent requests
+for the same origin share one prompt. Cancellation, timeout or lack of a foreground Activity
+returns the original DOM result unchanged. Success triggers one hidden retry. A failed check
+or a retry that still shows a challenge suppresses prompts for that origin for five minutes.
+The verification budget is five minutes, subject to the enclosing host operation's deadline.
 
 ## Host implementation and limits
 
@@ -83,8 +84,10 @@ from `@nekori/api`. Without a backend the module still resolves but `run` reject
 `WEBVIEW_UNAVAILABLE`. NekoriAPI owns [task cleanup](../packages/api/src/webview/api.ts),
 [page commands](../packages/api/src/webview/page.ts) and [browser scripts](../packages/api/src/webview/scripts.ts).
 
-- `open(id, {bootstrap,userAgent?,allowedOrigin?})` creates a hidden page. Install the bootstrap
-  before site scripts. When present, `allowedOrigin` is a normalized HTTP(S) origin.
+- `open(id, {bootstrap,userAgent?,navigationOrigin?})` creates a hidden page. Install the bootstrap
+  before site scripts. Only the hidden LNReader read supplies a navigation origin. Scope its
+  main-frame navigation, scripts and messages to that site. V3 sessions and interactive checks
+  omit this field.
 - `command(id, command)` handles navigation, evaluation, init scripts and visibility. `waitFor` is
   implemented in shared code. Return serialized evaluation results with matching request IDs;
   reject results from a retired document. `load` can report a serialized `{status}`.

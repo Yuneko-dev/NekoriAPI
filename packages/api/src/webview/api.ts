@@ -1,7 +1,9 @@
-import { createPage, duration, httpOrigin, owned } from './page';
+import { createPage, duration, owned } from './page';
 import { webViewBootstrap } from './scripts';
 import { type WebViewAPI, type WebViewBackend, WebViewError } from './types';
 
+// Internal option set only by the hidden DOM fetch adapter.
+export const hiddenOrigin = Symbol('hiddenOrigin');
 let sequence = 0;
 export interface WebViewScope {
   readonly signal: AbortSignal;
@@ -23,10 +25,9 @@ export function createWebViewAPI(
           'This host does not provide plugin WebView',
         );
       const timeout = duration(options.timeout ?? 30000, 'timeout');
-      const allowedOrigin =
-        options.allowedOrigin === undefined
-          ? undefined
-          : httpOrigin(options.allowedOrigin);
+      const navigationOrigin = (options as { [hiddenOrigin]?: string })[
+        hiddenOrigin
+      ];
       const controller = new AbortController();
       let closed = false;
       let expired = false;
@@ -65,17 +66,11 @@ export function createWebViewAPI(
             'WEBVIEW_ABORTED',
             'WebView task was cancelled',
           );
-        const openOptions: {
-          bootstrap: string;
-          userAgent?: string;
-          allowedOrigin?: string;
-        } = {
+        opening = backend.open(id, {
           bootstrap: webViewBootstrap(),
           userAgent: options.userAgent ?? scope.getUserAgent?.(),
-        };
-        if (allowedOrigin !== undefined)
-          openOptions.allowedOrigin = allowedOrigin;
-        opening = backend.open(id, openOptions);
+          ...(navigationOrigin ? { navigationOrigin } : {}),
+        });
         void opening.then(
           () => {
             if (closed) void backend.close(id).catch(() => {});
@@ -89,7 +84,6 @@ export function createWebViewAPI(
           controller.signal,
           assertActive,
           scope.requireUrl ?? (() => {}),
-          allowedOrigin,
         );
         const operation = Promise.resolve().then(() => {
           assertActive();

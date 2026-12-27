@@ -19,6 +19,7 @@ import {
 import { bindOperationStorage } from '../sdk/operation-storage';
 import { createWebViewAPI } from '../webview/api';
 import { createLNReaderWebViewFetch } from '../webview/lnreader';
+import { createWebViewQueue } from '../webview/lnreader-queue';
 import { ChangeDelivery, reportDelivery } from './change-delivery';
 import { createCookiePolicyFacade } from './cookie-policy';
 import { evaluateSource } from './evaluate';
@@ -70,6 +71,7 @@ type Entry = {
 export function init(host: HostBindings = {}) {
   const storage = host.storage ?? createMemoryStorage();
   const bindings: RuntimeBindings = { ...host, storage };
+  const webViewQueue = createWebViewQueue();
   const entries = new Map<string, Entry>();
   const owners = new Map<string, SettingsState>();
   const lanes = new Map<string, Promise<unknown>>();
@@ -546,6 +548,7 @@ export function init(host: HostBindings = {}) {
       fetchViaWebview: createLNReaderWebViewFetch(
         webviewApi,
         () => value.resolvedBaseUrl ?? value.runtime?.declaredBaseUrl ?? '',
+        webViewQueue,
       ),
       modules,
       storage: scopedStorage,

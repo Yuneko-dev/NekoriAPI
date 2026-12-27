@@ -1,8 +1,10 @@
 import { isChallengeHtml } from '../sdk/plugin-error';
+import { hiddenOrigin } from './api';
+import { createWebViewQueue } from './lnreader-queue';
 import {
   duration,
-  httpOrigin,
   isNavigationChangedError,
+  parseHttpUrl,
   pause,
   webViewHttpStatus,
   webViewSignal,
@@ -21,94 +23,98 @@ export interface LNReaderWebViewResponse {
   html: string;
   title: string;
 }
-interface RawSnapshot {
-  url: string;
-  html: string;
-  title: string;
-  navStatus: number;
-  [key: string]: string | number;
-}
 
-const SNAPSHOT_RETRY_MS = 100;
-const CHALLENGE_TIMEOUT_MS = 180000;
-const CHALLENGE_POLL_MS = 250;
-const SNAPSHOT_SCRIPT =
-  'const nav = typeof performance !== "undefined" ? performance.getEntriesByType?.("navigation")?.[0] : undefined;' +
-  'const rawStatus = typeof nav?.responseStatus === "number" ? nav.responseStatus : -1;' +
-  'return {url:location.href,html:document.documentElement?.outerHTML || "",title:document.title,navStatus:Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : -1};';
+const SNAPSHOT =
+  'return {url:location.href,html:document.documentElement?.outerHTML || "",title:document.title,navStatus:globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.responseStatus ?? 0};';
 
-function tryHttpOrigin(value: string): string | undefined {
+// The verification window may temporarily leave the site. Only the original
+// origin can signal completion, and a normal Turnstile widget is not a check.
+const VERIFICATION_STATE = String.raw`
+  const title = document.title.trim().toLowerCase();
+  return {
+    url: location.href,
+    ready: document.readyState === "complete",
+    challenge: ["just a moment...", "one moment...", "un instant...", "bot verification"].includes(title)
+      || /\bcloudflare\b/i.test(title)
+      || !!document.querySelector("#challenge-form, #challenge-stage, #challenge-running, #cf-challenge-running")
+  };`;
+
+function sameOriginUrl(url: string, site: string) {
+  let target: URL;
+  let origin: string;
   try {
-    return httpOrigin(value);
+    target = parseHttpUrl(url);
+    origin = parseHttpUrl(site).origin;
   } catch {
-    return undefined;
+    throw new Error('fetchViaWebview: invalid URL');
   }
-}
-
-function sameOrigin(url: string, site: string): string {
-  const origin = httpOrigin(url);
-  const siteOrigin = tryHttpOrigin(site);
-  if (!siteOrigin || origin !== siteOrigin)
+  if (target.origin !== origin)
     throw new Error('fetchViaWebview: cross-origin URL is not allowed');
-  return origin;
+  return target;
 }
 
-async function sleepBounded(
-  ms: number,
-  deadline: number,
-  signal?: AbortSignal,
-): Promise<void> {
-  const remaining = deadline - Date.now();
-  if (remaining <= 0)
-    throw new WebViewError('WEBVIEW_TIMEOUT', 'WebView task timed out');
-  if (ms >= remaining) {
-    await pause(remaining, signal);
-    throw new WebViewError('WEBVIEW_TIMEOUT', 'WebView task timed out');
-  }
-  await pause(ms, signal);
-}
-
-async function snapshot(
-  page: WebViewPage,
-  ok: boolean,
-  deadline: number,
-  signal?: AbortSignal,
-): Promise<{ response: LNReaderWebViewResponse; status: number }> {
+async function snapshot(page: WebViewPage) {
+  const signal = webViewSignal(page);
   for (;;) {
     try {
-      const raw = await page.evaluate<RawSnapshot>(SNAPSHOT_SCRIPT);
-      const navStatus =
-        typeof raw.navStatus === 'number' &&
-        Number.isInteger(raw.navStatus) &&
-        raw.navStatus >= 100 &&
-        raw.navStatus <= 599
-          ? raw.navStatus
-          : -1;
-      const status =
-        navStatus >= 100 ? navStatus : webViewHttpStatus(page) ?? 0;
-      return {
-        response: {
-          ok: ok && status < 400,
-          url: raw.url,
-          html: raw.html,
-          title: raw.title,
-        },
-        status,
-      };
+      return await page.evaluate<{
+        url: string;
+        html: string;
+        title: string;
+        navStatus: number;
+      }>(SNAPSHOT);
     } catch (error) {
       if (!isNavigationChangedError(error)) throw error;
-      const remaining = deadline - Date.now();
-      if (remaining <= 0)
-        throw new WebViewError('WEBVIEW_TIMEOUT', 'WebView task timed out');
-      await pause(Math.min(SNAPSHOT_RETRY_MS, Math.max(1, remaining)), signal);
+      await pause(100, signal);
     }
   }
 }
 
-/** LNReader DOM-fetch contract, deliberately not an HTTP Response. */
+async function verify(api: WebViewAPI, url: string, userAgent?: string) {
+  const origin = new URL(url).origin;
+  try {
+    return await api.run({ timeout: 300_000, userAgent }, async page => {
+      await page.load(url);
+      await page.show();
+      const signal = webViewSignal(page);
+      for (;;) {
+        try {
+          const state = await page.evaluate<{
+            url: string;
+            ready: boolean;
+            challenge: boolean;
+          }>(VERIFICATION_STATE);
+          if (
+            state.ready &&
+            !state.challenge &&
+            new URL(state.url).origin === origin
+          ) {
+            await page.hide();
+            return true;
+          }
+        } catch (error) {
+          if (!isNavigationChangedError(error)) throw error;
+        }
+        await pause(1000, signal);
+      }
+    });
+  } catch (error) {
+    const { code, message } = error as { code?: string; message?: string };
+    if (
+      /WEBVIEW_(USER_CANCELLED|ACTIVITY_DESTROYED|TIMEOUT|NO_ACTIVITY)/.test(
+        [code, message].join(' '),
+      )
+    )
+      return false;
+    throw error;
+  }
+}
+
+/** A DOM read, not an HTTP Response. With a selector only document content determines ok. */
 export function createLNReaderWebViewFetch(
   api: WebViewAPI,
   getSite: () => string,
+  queue = createWebViewQueue(),
 ) {
   return async (
     url: string,
@@ -117,29 +123,26 @@ export function createLNReaderWebViewFetch(
     const site = getSite();
     if (!site)
       throw new Error('fetchViaWebview: plugin site is not configured');
-    const allowedOrigin = sameOrigin(url, site);
+    const { href: target, origin } = sameOriginUrl(url, site);
     const timeout = duration(options.timeoutMs ?? 15000, 'timeoutMs');
-    const settle = duration(options.settleMs ?? 300, 'settleMs');
+    const settle = duration(Math.max(0, options.settleMs ?? 300), 'settleMs');
+    const selector = options.waitForSelector;
+    const settings = {
+      timeout,
+      userAgent: options.userAgent,
+      [hiddenOrigin]: origin,
+    };
     const read = () =>
-      api.run(
-        { timeout, userAgent: options.userAgent, allowedOrigin },
-        async page => {
-          const started = Date.now();
-          const deadline = started + timeout;
-          const signal = webViewSignal(page);
-          await page.load(url, { waitUntil: 'load' });
+      queue.read(timeout, () =>
+        api.run(settings, async page => {
+          await page.load(target, { waitUntil: 'load' });
           let ok = true;
-          if (options.waitForSelector) {
+          if (selector) {
             try {
               await page.waitFor(
                 'return [...document.querySelectorAll(args.selector)].some(el => (el.textContent || "").trim().length > 0);',
-                { selector: options.waitForSelector },
-                {
-                  timeout: Math.max(
-                    0,
-                    timeout - (Date.now() - started) - settle - 250,
-                  ),
-                },
+                { selector },
+                { timeout: Math.max(1000, timeout - 500), interval: 250 },
               );
             } catch (error) {
               if (
@@ -150,71 +153,34 @@ export function createLNReaderWebViewFetch(
               ok = false;
             }
           }
-          if (settle) await sleepBounded(settle, deadline, signal);
-          const { response, status } = await snapshot(
-            page,
-            ok,
-            deadline,
-            signal,
-          );
-          sameOrigin(response.url, allowedOrigin);
+          if (ok && settle) await pause(settle, webViewSignal(page));
+          const raw = await snapshot(page);
+          const finalUrl = sameOriginUrl(raw.url || target, origin).href;
+          const status =
+            Number.isInteger(raw.navStatus) &&
+            raw.navStatus >= 100 &&
+            raw.navStatus <= 599
+              ? raw.navStatus
+              : webViewHttpStatus(page) ?? 0;
           if (
-            !options.waitForSelector &&
+            !selector &&
             status >= 400 &&
-            !isChallengeHtml(response.html)
+            !([403, 429, 503].includes(status) && isChallengeHtml(raw.html))
           )
             throw new Error('fetchViaWebview: HTTP ' + status);
-          return response;
-        },
+          return { ok, url: finalUrl, html: raw.html, title: raw.title };
+        }),
       );
     const result = await read();
     if (!isChallengeHtml(result.html)) return result;
-    // Like LNReader, verification has its own budget; each hidden read still gets timeoutMs.
-    try {
-      await api.run(
-        {
-          timeout: CHALLENGE_TIMEOUT_MS,
-          userAgent: options.userAgent,
-          allowedOrigin,
-        },
-        async page => {
-          const deadline = Date.now() + CHALLENGE_TIMEOUT_MS;
-          const signal = webViewSignal(page);
-          await page.load(result.url || url);
-          await page.show();
-          for (;;) {
-            const { response: current } = await snapshot(
-              page,
-              true,
-              deadline,
-              signal,
-            );
-            sameOrigin(current.url, allowedOrigin);
-            if (
-              current.html.trim().length > 0 &&
-              !isChallengeHtml(current.html)
-            )
-              break;
-            await sleepBounded(CHALLENGE_POLL_MS, deadline, signal);
-          }
-          await page.hide();
-        },
-      );
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      const message = String((error as Error).message ?? '');
-      if (
-        code === 'WEBVIEW_USER_CANCELLED' ||
-        code === 'WEBVIEW_ACTIVITY_DESTROYED' ||
-        code === 'WEBVIEW_TIMEOUT' ||
-        code === 'WEBVIEW_NO_ACTIVITY' ||
-        message.includes('WEBVIEW_NO_ACTIVITY') ||
-        message.includes('WEBVIEW_ACTIVITY_DESTROYED')
-      )
-        return { ...result, ok: false };
-      throw error;
-    }
-    const retried = await read(); // One retry only, never a loop of automatic challenge prompts.
-    return isChallengeHtml(retried.html) ? { ...retried, ok: false } : retried;
+    if (
+      !(await queue.verify(origin, () =>
+        verify(api, result.url, options.userAgent),
+      ))
+    )
+      return result;
+    const retried = await read();
+    if (isChallengeHtml(retried.html)) queue.decline(origin);
+    return retried;
   };
 }

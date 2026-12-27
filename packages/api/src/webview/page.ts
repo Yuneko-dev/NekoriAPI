@@ -19,7 +19,7 @@ export function duration(value: number, label: string): number {
     );
   return value;
 }
-function parseHttpUrl(value: string): URL {
+export function parseHttpUrl(value: string): URL {
   if (typeof value !== 'string')
     throw new TypeError('WebView requires an HTTP(S) URL without credentials');
   const url = new URL(value);
@@ -29,8 +29,6 @@ function parseHttpUrl(value: string): URL {
     url.password
   )
     throw new TypeError('WebView requires an HTTP(S) URL without credentials');
-  if (url.port === '0')
-    throw new TypeError('WebView origin port must be between 1 and 65535');
   return url;
 }
 function parseHttpStatus(response: string | null): number {
@@ -53,9 +51,6 @@ function parseHttpStatus(response: string | null): number {
 export function httpUrl(value: string): string {
   parseHttpUrl(value);
   return value; // Validate without rewriting authored paths.
-}
-export function httpOrigin(value: string): string {
-  return parseHttpUrl(value).origin;
 }
 export function isNavigationChangedError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -112,21 +107,8 @@ export function createPage(
   signal: AbortSignal,
   assertActive: () => void,
   requireUrl: (url: string) => void,
-  allowedOrigin?: string,
 ): WebViewPage {
   let sequence = 0;
-  const normalizedAllowedOrigin =
-    allowedOrigin === undefined ? undefined : httpOrigin(allowedOrigin);
-  const assertAllowedOrigin = (url: string) => {
-    if (
-      normalizedAllowedOrigin !== undefined &&
-      httpOrigin(url) !== normalizedAllowedOrigin
-    )
-      throw new WebViewError(
-        'WEBVIEW_NAVIGATION_BLOCKED',
-        'Navigation to disallowed origin blocked',
-      );
-  };
   const command = async (input: WebViewCommand) => {
     assertActive();
     if (signal.aborted) throw aborted(signal);
@@ -164,7 +146,6 @@ export function createPage(
   const page: WebViewPage = Object.freeze({
     async load(url, options = {}) {
       const validUrl = httpUrl(url);
-      assertAllowedOrigin(validUrl);
       requireUrl(validUrl);
       const waitUntil = options.waitUntil ?? 'domcontentloaded';
       if (!['load', 'domcontentloaded'].includes(waitUntil))
@@ -180,7 +161,6 @@ export function createPage(
     },
     async loadHtml(html, options) {
       const baseURL = httpUrl(options.baseURL);
-      assertAllowedOrigin(baseURL);
       requireUrl(baseURL);
       const waitUntil = options.waitUntil ?? 'domcontentloaded';
       if (!['load', 'domcontentloaded'].includes(waitUntil))
