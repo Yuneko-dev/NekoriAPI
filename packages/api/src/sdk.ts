@@ -1,4 +1,7 @@
-export * from './schema/assets';
+export {
+  assertRelativeAssetPath,
+  resolveAssetOutputPath,
+} from './schema/assets';
 export * from './schema/content';
 export * from './schema/dates';
 export type {

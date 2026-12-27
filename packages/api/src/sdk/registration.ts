@@ -1,4 +1,3 @@
-import { resolveAssetOutputPath } from '../schema/assets';
 import {
   validateChapterPage,
   validateChapterResult,
@@ -30,9 +29,6 @@ export function definePlugin(
   validatePluginDefinition(definition);
   if (definition.lang !== null && definition.lang !== undefined)
     resolvePluginLanguage(definition.lang, '');
-  resolveAssetOutputPath(definition.id, definition.assets.icon);
-  for (const path of [definition.assets.customJS, definition.assets.customCSS])
-    if (path !== undefined) resolveAssetOutputPath(definition.id, path);
   const pluginDefault = definition.defaultContentType ?? ContentType.Novel;
   const registry: Registry = {
     requests: new Map(),

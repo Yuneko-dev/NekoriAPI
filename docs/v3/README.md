@@ -47,7 +47,7 @@ Register exactly one `NekoriEvents.HomepageAction` handler. This is required eve
 statements. It must not be `async`. Operations and individual event handlers may return promises.
 Registration is sealed when the callback returns, so do not register from a timer or an operation.
 
-Required definition fields are `apiVersion: 3`, `id`, `name`, `version`, `baseUrl`, `assets`,
+Required definition fields are `apiVersion: 3`, `id`, `name`, `version`, `baseUrl`,
 `renderHomepage`, `details` and `chapter`. The homepage handler is registered separately.
 
 | Manifest field | Authoring rule |
@@ -55,7 +55,7 @@ Required definition fields are `apiVersion: 3`, `id`, `name`, `version`, `baseUr
 | `id` | Stable safe single-component source identity. Changing it creates a different source. |
 | `name`, `version` | Nonblank strings. Use a version that your repository's update process can compare. |
 | `baseUrl` | Credential-free HTTP(S) URL. It is an address, not a work/chapter identity. |
-| `assets` | Required `{icon, customJS?, customCSS?}` output paths. Supply the actual files when packaging. Bare names expand to `src/<id>/<name>`; valid slash-containing paths remain as written. |
+| `assets` | Optional `{icon?, customJS?, customCSS?}` output paths. Supply the actual files when packaging. Bare names expand to `src/<id>/<name>`; valid slash-containing paths remain as written. |
 | `lang` | A `PluginLanguage` enum value; null/omitted allows host/build language resolution. Use an explicit value if no language directory is available. |
 | `defaultContentType` | Optional `ContentType`; defaults to `Novel`. |
 | `contentWarning` | Optional `ContentWarning`; defaults to `Unspecified`, not `Safe`. |
@@ -425,7 +425,7 @@ actually supplies, or bundle portable helpers while keeping the SDK external.
 2. Compile/bundle as CommonJS with a default export. Leave `@nekori/api/plugin` external; a bundled
    second SDK instance loses the runtime's registration registry. Leave virtual modules such as
    `@nekori/webview` external. The developer repository currently uses `packages: 'external'`.
-3. Package the declared icon and any reader JS/CSS assets; verify output paths and actual files.
+3. Package any declared icon and any reader JS/CSS assets; verify output paths and actual files.
    The SDK does not download assets or compile TypeScript when the host loads a bundle.
 4. Test the compiled bundle through the real V3 runtime, not only direct callbacks. Verify Popular,
    Latest/custom actions, search with/without filters, an independently requested later browse page,

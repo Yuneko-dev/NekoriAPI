@@ -243,7 +243,7 @@ test('object-valued scalar metadata and source assets reject instead of exposing
   const secret = { secret: 'raw' };
   for (const key of ['id', 'name', 'version', 'lang', 'baseUrl', 'defaultContentType', 'contentWarning'])
     assert.throws(() => snapshotMetadata(metadata({ [key]: secret })), /string|content type|content warning/);
-  for (const assets of [null, [], secret, { icon: secret }, { icon: 'icon.png', customJS: secret }, { icon: 'icon.png', customCSS: secret }])
+  for (const assets of [null, [], { icon: secret }, { icon: 'icon.png', customJS: secret }, { icon: 'icon.png', customCSS: secret }])
     assert.throws(() => snapshotMetadata(metadata({ assets })), /assets|icon|customJS|customCSS/);
   assert.throws(() => snapshotMetadata(metadata({ apiVersion: 2 })), /apiVersion/);
   assert.equal(Object.isFrozen(secret), false);
@@ -499,4 +499,24 @@ test('canonical host image-request types reject nested mutation and author-only 
   assert.ok(file);
   const diagnostics = [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)];
   assert.deepEqual(diagnostics.map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')), []);
+});
+
+
+test('authored V3 sources load without assets or with reader assets only', async () => {
+  const { default: init } = await import('../src/index.ts');
+  for (const assets of [undefined, {}, { customCSS: 'reader.css' }, { customJS: 'static/reader.js' }]) {
+    const runtime = init();
+    const loaded = await runtime.load('fixture', v3Source({ manifest: { assets } }));
+    assert.deepEqual(loaded.metadata.assets, assets);
+  }
+  for (const id of ['../escape', 'bad/id', 'con']) {
+    const runtime = init();
+    await assert.rejects(runtime.load('fixture', v3Source({ manifest: { id, assets: undefined } })), /safe|Unsafe/);
+  }
+  for (const field of ['icon', 'customJS', 'customCSS'])
+    for (const value of ['', ' ', null, 42, '../escape', 'https://example.org/a']) {
+      const runtime = init();
+      await assert.rejects(runtime.load('fixture', v3Source({ manifest: { assets: { [field]: value } } })));
+      assert.throws(() => snapshotMetadata(metadata({ assets: { [field]: value } })));
+    }
 });

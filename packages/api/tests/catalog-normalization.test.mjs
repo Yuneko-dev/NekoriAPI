@@ -58,7 +58,7 @@ test('authored V3 catalogs keep strict schema, permission, language and URL vali
   for (const patch of [{ lang: 'en' }, { hostPermissions: null }, { hostPermissions: ['file:///*'] },
     { hostPermissions: ['https://example.org/*', 'https://example.org/*'] },
     { defaultContentType: 'audio' }, { contentWarning: 'safe' }, { outputTarget: 'native' },
-    { assets: { icon: 'icon.png' }, iconUrl: legacy.iconUrl }, { apiVersion: 4 }])
+    { assets: { iconUrl: 'icon.png' }, iconUrl: legacy.iconUrl }, { apiVersion: 4 }])
     assert.throws(() => normalizeCatalog({ entries: [{ ...v3, ...patch }] }));
   for (const patch of [{ id: '../unsafe' }, { id: 'con' }, { url: 'file:///private' },
     { url: 'https://user:pass@example.org/plugin.js' }])
@@ -179,4 +179,35 @@ test('dynamic historical sites do not discard a catalog or become an implicit or
   assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: 'domain', url: 'relative' }] }));
   assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: 'domain', iconUrl: 'not-a-url' }] }));
   assert.throws(() => normalizeCatalog({ entries: [{ ...legacy, site: {} }] }));
+});
+
+
+test('optional catalog assets normalize to an object and retain CSS/JS without an icon', () => {
+  for (const entry of [{ ...v3, assets: undefined }, { ...legacy, iconUrl: undefined, customJS: undefined, customCSS: undefined }]) {
+    const item = normalizeCatalog({ entries: [JSON.parse(JSON.stringify(entry))] }).items[0];
+    assert.deepEqual(item.assets, {});
+    assert.deepEqual(normalizeCatalog({ entries: { schemaVersion: 1, items: [item] } }).items[0], item);
+  }
+  for (const assets of [{}, { customCSSUrl: 'https://cdn.example/reader.css' }, { customJSUrl: 'https://cdn.example/reader.js' }])
+    assert.deepEqual(normalizeCatalog({ entries: [{ ...v3, assets }] }).items[0].assets, assets);
+  for (const field of ['iconUrl', 'customJSUrl', 'customCSSUrl'])
+    for (const value of ['', ' ', null, 42, '../invalid', 'file:///asset', 'https://user:pass@example.org/a'])
+      assert.throws(() => normalizeCatalog({ entries: [{ ...v3, assets: { [field]: value } }] }));
+  for (const assets of [null, [], ''])
+    assert.throws(() => normalizeCatalog({ entries: [{ ...v3, assets }] }));
+});
+
+test('cached source assets accept empty/CSS/JS-only objects and validate provided paths', () => {
+  const cache = normalizeCatalogMetadata({ metadata: legacy });
+  for (const assets of [{}, { customCSS: 'reader.css' }, { customJS: 'static/reader.js' }]) {
+    const result = normalizeCatalogMetadata({ metadata: { ...cache, metadata: { ...cache.metadata, assets } } });
+    assert.deepEqual(result.metadata.assets, assets);
+    assert.deepEqual(normalizeCatalogMetadata({ metadata: result }), result);
+  }
+  for (const field of ['icon', 'customJS', 'customCSS'])
+    for (const value of ['', ' ', null, 42, '../escape', 'https://example.org/a'])
+      assert.throws(() => normalizeCatalogMetadata({ metadata: { ...cache, metadata: { ...cache.metadata, assets: { [field]: value } } } }));
+  for (const field of ['iconUrl', 'customJSUrl', 'customCSSUrl'])
+    for (const value of ['', null, 'bad'])
+      assert.throws(() => normalizeCatalogMetadata({ metadata: { ...cache, catalog: { assets: { [field]: value } } } }));
 });

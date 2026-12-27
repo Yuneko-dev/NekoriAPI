@@ -11,6 +11,7 @@ import type {
   NonEmpty,
   Page,
   SettingNode,
+  SourceAssets,
   Values,
   Work,
 } from '../sdk';
@@ -30,11 +31,7 @@ export interface RuntimeMetadata {
   readonly imageRequestInit: CanonicalImageRequestInit;
   /** Declared patterns only; absence never fabricates a base-URL permission. */
   readonly hostPermissions?: readonly string[];
-  readonly assets?: {
-    readonly icon: string;
-    readonly customJS?: string;
-    readonly customCSS?: string;
-  };
+  readonly assets?: SourceAssets;
 }
 export interface InputEnvelope<T> {
   readonly definitions: readonly T[];

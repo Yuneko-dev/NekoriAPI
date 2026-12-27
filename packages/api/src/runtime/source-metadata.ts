@@ -1,5 +1,6 @@
 import type { LoadOptions, RuntimeBindings } from '../runtime/types';
 import { member, text } from '../schema/assertions';
+import { readSourceAssets } from '../schema/assets';
 import { snapshotHostPermissions } from '../schema/host-permissions';
 import {
   ContentType,
@@ -64,15 +65,9 @@ export function snapshotMetadata(
   if (assets !== undefined) {
     if (assets === null || typeof assets !== 'object' || Array.isArray(assets))
       throw new Error('Runtime metadata assets must be an object');
-    const { icon, customJS, customCSS } = assets as Record<string, unknown>;
-    text(icon, 'Runtime metadata icon');
-    if (customJS !== undefined) text(customJS, 'Runtime metadata customJS');
-    if (customCSS !== undefined) text(customCSS, 'Runtime metadata customCSS');
-    sourceAssets = Object.freeze({
-      icon,
-      ...(customJS !== undefined ? { customJS } : {}),
-      ...(customCSS !== undefined ? { customCSS } : {}),
-    });
+    sourceAssets = Object.freeze(
+      readSourceAssets(assets as Record<string, unknown>),
+    );
   }
   return Object.freeze({
     apiVersion: 3,

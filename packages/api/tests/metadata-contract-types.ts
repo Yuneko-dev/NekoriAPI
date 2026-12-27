@@ -54,7 +54,6 @@ const fallbackManifest: Manifest = {
   name: 'Source',
   version: '3',
   baseUrl: 'https://example.org',
-  assets: { icon: 'icon.png' },
 };
 const emptyHomepage: PluginDefinition['renderHomepage'] = async () => [];
 const staticLimits: PluginDefinition['rateLimits'] = [

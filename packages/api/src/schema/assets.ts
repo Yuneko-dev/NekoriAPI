@@ -1,12 +1,34 @@
+import { text } from './assertions';
+
+export const sourceAssetKeys = ['icon', 'customJS', 'customCSS'] as const;
+
+/** Read only declared output paths, including getters on a runtime source. */
+export function readSourceAssets(value: Record<string, unknown>) {
+  const paths: Partial<Record<(typeof sourceAssetKeys)[number], string>> = {};
+  for (const key of sourceAssetKeys) {
+    const path = value[key];
+    if (path === undefined) continue;
+    text(path, 'Plugin ' + key, true);
+    assertRelativeAssetPath(path);
+    paths[key] = path;
+  }
+  return paths;
+}
+
 /** V2-compatible output spelling only; no file probing, normalization or realpath proof. */
 export function resolveAssetOutputPath(id: string, path: string): string {
-  assertRelativeAssetPath(id);
-  if (id.includes('/'))
-    throw new Error('Plugin ID must be one safe path component');
+  assertPluginId(id);
   assertRelativeAssetPath(path);
   const output = path.includes('/') ? path : `src/${id}/${path}`;
   assertRelativeAssetPath(output);
   return output;
+}
+
+/** Internal artifact identity validation, including plugins without assets. */
+export function assertPluginId(id: string): void {
+  assertRelativeAssetPath(id);
+  if (id.includes('/'))
+    throw new Error('Plugin ID must be one safe path component');
 }
 
 /** Lexical subset only. Hosts must ALSO enforce realpath/source/output containment. */

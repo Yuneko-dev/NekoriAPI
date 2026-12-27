@@ -1,10 +1,7 @@
 import type { CanonicalImageRequestInit } from '../runtime/image-request';
 import { snapshotMetadata } from '../runtime/source-metadata';
 import { httpUrl, record, text } from '../schema/assertions';
-import {
-  assertRelativeAssetPath,
-  resolveAssetOutputPath,
-} from '../schema/assets';
+import { assertRelativeAssetPath, sourceAssetKeys } from '../schema/assets';
 import { plainJson } from './json';
 import type {
   CachedCatalogLocations,
@@ -66,28 +63,12 @@ function runtimeMetadata(
         },
     !canonical,
   );
-  let assets: CachedRuntimeMetadata['assets'];
-  if (raw.assets !== undefined && raw.assets !== null) {
-    record(raw.assets, 'Cached assets');
-    // Source output paths and catalog download URLs are different contracts.
-    if (raw.assets.icon !== undefined) {
-      text(raw.assets.icon, 'Source icon', true);
-      resolveAssetOutputPath(fields.id, raw.assets.icon);
-      const sourceAssets: {
-        icon: string;
-        customJS?: string;
-        customCSS?: string;
-      } = { icon: raw.assets.icon };
-      for (const field of ['customJS', 'customCSS'] as const) {
-        if (raw.assets[field] !== undefined) {
-          text(raw.assets[field], `Source ${field}`, true);
-          resolveAssetOutputPath(fields.id, raw.assets[field]);
-          sourceAssets[field] = raw.assets[field];
-        }
-      }
-      assets = sourceAssets;
-    } else if (canonical)
-      throw new Error('Cached source assets must contain an icon output path');
+  // Old sidecars can have only catalog URLs in the same assets object.
+  let assets = raw.assets;
+  if (!canonical && assets != null) {
+    record(assets, 'Cached assets');
+    const legacy = assets;
+    if (!sourceAssetKeys.some(key => key in legacy)) assets = undefined;
   }
   return snapshotMetadata({
     apiVersion: 3,
@@ -97,7 +78,7 @@ function runtimeMetadata(
     ...policy,
     imageRequestInit: imageRequest(raw.imageRequestInit),
     hostPermissions: raw.hostPermissions,
-    ...(assets ? { assets } : {}),
+    assets: canonical ? assets : assets ?? undefined,
   });
 }
 
@@ -118,8 +99,9 @@ function locations(
   const assets: Record<string, string> = {};
   for (const field of ['iconUrl', 'customJSUrl', 'customCSSUrl'] as const) {
     const oldField = field === 'iconUrl' ? field : field.slice(0, -3);
-    const value = nested[field] ?? (canonical ? undefined : raw[oldField]);
-    if (value === undefined || value === null || value === '') continue;
+    const value = canonical ? nested[field] : nested[field] ?? raw[oldField];
+    if (value === undefined || (!canonical && (value === null || value === '')))
+      continue;
     httpUrl(value, `Cached ${field}`);
     assets[field] = value;
   }

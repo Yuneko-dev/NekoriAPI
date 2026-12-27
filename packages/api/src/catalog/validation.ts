@@ -1,5 +1,5 @@
 import { httpUrl, member, record, text } from '../schema/assertions';
-import { assertRelativeAssetPath } from '../schema/assets';
+import { assertPluginId } from '../schema/assets';
 import { snapshotHostPermissions } from '../schema/host-permissions';
 import {
   ContentType,
@@ -13,9 +13,7 @@ export function identity(entry: Record<string, unknown>) {
   for (const field of ['id', 'name', 'version'])
     text(entry[field], field, true);
   const id = entry.id as string;
-  assertRelativeAssetPath(id);
-  if (id.includes('/'))
-    throw new Error('Plugin id must be one safe path component');
+  assertPluginId(id);
   return { id, name: entry.name as string, version: entry.version as string };
 }
 
@@ -103,19 +101,19 @@ export function catalogEntry(
         customJSUrl: value.customJS,
         customCSSUrl: value.customCSS,
       }
+    : value.assets === undefined
+    ? {}
     : value.assets;
   record(input, 'Catalog assets');
-  httpUrl(input.iconUrl, 'Catalog icon URL');
   const assets: {
-    iconUrl: string;
+    iconUrl?: string;
     customJSUrl?: string;
     customCSSUrl?: string;
-  } = {
-    iconUrl: input.iconUrl,
-  };
-  for (const field of ['customJSUrl', 'customCSSUrl'] as const) {
+  } = {};
+  for (const field of ['iconUrl', 'customJSUrl', 'customCSSUrl'] as const) {
     const asset = input[field];
-    if (legacy && (asset == null || asset === '')) continue;
+    if (legacy && field !== 'iconUrl' && (asset == null || asset === ''))
+      continue;
     if (asset !== undefined) {
       httpUrl(asset, field);
       assets[field] = asset;

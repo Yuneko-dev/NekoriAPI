@@ -28,7 +28,7 @@ Start with the [V3 plugin authoring guide](../../docs/v3/README.md) for a comple
 example, task navigation, operation signatures, settings, events and a debugging checklist.
 
 Export the result of `definePlugin` as the default. This example uses one homepage action and
-one work. Supply the declared icon when packaging the source.
+one work. Supply any declared icon when packaging the source.
 
 ```ts
 import {
@@ -61,7 +61,7 @@ export default definePlugin({
   `packages: 'external'` and checks for this exact import. Omit `outputTarget` or use
   `OutputTarget.JavaScript`. The SDK reserves `hermes` and `all` but the source builder rejects them.
 - Use a safe single-component `id`, nonblank `name` and `version`, and a credential-free HTTP(S)
-  `baseUrl`. `assets` declares output names: `icon` is required, `customJS` and `customCSS` are
+  `baseUrl`. `assets` optionally declares output names: `icon`, `customJS` and `customCSS` are
   optional reader assets. `resolveAssetOutputPath` expands bare names to `src/<id>/<name>` and
   preserves valid slash-containing paths. The build host checks actual file containment.
 - `defaultContentType` defaults to `novel`; `contentWarning` defaults to `Unspecified` (0), not
@@ -219,7 +219,7 @@ as typed calls; unsupported optional operations reject rather than exposing a le
 `RuntimeMetadata` contains only `apiVersion:3`, `id`, `name`, `version`, optional `lang`, `baseUrl`,
 `defaultContentType`, `contentWarning`, `imageRequestInit`, optional `hostPermissions` and optional
 source `assets`. Permissions preserve only declared patterns, including an explicit empty list.
-`assets`, when present, is `{icon,customJS?,customCSS?}` with source output paths, not download URLs.
+`assets`, when present, is `{icon?,customJS?,customCSS?}` with source output paths, not download URLs.
 `imageRequestInit` contains optional string `method`/`body` and string-valued `headers`. The snapshot
 is detached and deeply frozen, including asset and request/header objects; it never retains a raw
 Headers object, non-string header graph or receiver reference.
@@ -418,7 +418,9 @@ changes. Capacity limits can reject new writes before commit. See the [lifecycle
 
 `pluginCatalog.normalize({entries,allowEmpty?})` returns `{schemaVersion:1,items}`. Each item contains
 only `apiVersion:3`, `id`, `name`, `version`, `lang`, `baseUrl`, `defaultContentType`, `contentWarning`,
-download `url` and `assets:{iconUrl,customJSUrl?,customCSSUrl?}`. Pass an array of legacy or
+download `url` and `assets:{iconUrl?,customJSUrl?,customCSSUrl?}`. Omitted listing assets normalize
+to `{}`; CSS/JS-only declarations are supported. Provided paths and URLs must be valid and nonblank.
+Pass an array of legacy or
 authored V3 listings, or a canonical envelope. Empty arrays are accepted unless `allowEmpty` is
 false. Raw V3 listings require an exact language label and HTTP(S) base URL. `hostPermissions`
 and `outputTarget` are validated when supplied but omitted from canonical listings. Missing or

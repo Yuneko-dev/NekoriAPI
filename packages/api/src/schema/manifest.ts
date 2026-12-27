@@ -7,7 +7,7 @@ import {
 import type { Manifest } from '../sdk/manifest-types';
 import type { PluginDefinition } from '../sdk/plugin-types';
 import { httpUrl, member, record, text } from './assertions';
-import { resolveAssetOutputPath } from './assets';
+import { assertPluginId, readSourceAssets } from './assets';
 import {
   parseHostPermission,
   snapshotHostPermissions,
@@ -23,18 +23,14 @@ export function validateManifest(value: unknown): asserts value is Manifest {
   record(value, 'Manifest');
   if (value.apiVersion !== 3) throw new Error('Plugin apiVersion must be 3');
   text(value.id, 'Plugin id', true);
+  // Validate the artifact identity even when no assets are declared.
+  assertPluginId(value.id);
   text(value.name, 'Plugin name', true);
   text(value.version, 'Plugin version', true);
   httpUrl(value.baseUrl, 'Plugin baseUrl');
-  record(value.assets, 'Plugin assets');
-  text(value.assets.icon, 'Plugin icon', true);
-  resolveAssetOutputPath(value.id, value.assets.icon);
-  for (const name of ['customJS', 'customCSS']) {
-    const asset = value.assets[name];
-    if (asset !== undefined) {
-      text(asset, name, true);
-      resolveAssetOutputPath(value.id, asset);
-    }
+  if (value.assets !== undefined) {
+    record(value.assets, 'Plugin assets');
+    readSourceAssets(value.assets);
   }
   if (value.lang !== undefined && value.lang !== null)
     member(value.lang, Object.values(PluginLanguage), 'plugin language');
