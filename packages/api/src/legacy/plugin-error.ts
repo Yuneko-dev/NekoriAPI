@@ -1,4 +1,5 @@
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
+import { hasChallengeTitle } from '../sdk/source-text';
+
 export enum PluginError {
   Captcha = 'Captcha error, please open in webview',
   Cloudflare = 'Cloudflare is blocking requests. Try again later.',
@@ -12,33 +13,27 @@ export enum PluginError {
   NetworkError = 'Could not reach site, please try to open in webview.',
 }
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
-export type PluginErrorCode = `${PluginError}`;
+type PluginErrorCode = `${PluginError}`;
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
-export type PluginErrorOptions = {
+type PluginErrorOptions = {
   status?: number;
   message?: string;
   url?: string;
 };
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
-export type PluginErrorInstance = Error & {
+type PluginErrorInstance = Error & {
   code: PluginErrorCode;
   status?: number;
   url?: string;
 };
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
-export type CheckResponseOptions = {
+type CheckResponseOptions = {
   search?: boolean;
   notFoundCode?: PluginErrorCode;
   message?: string;
 };
 
-const PLUGIN_ERROR_CODES: readonly string[] = Object.keys(PluginError).map(
-  key => PluginError[key as keyof typeof PluginError],
-);
+const PLUGIN_ERROR_CODES: readonly string[] = Object.values(PluginError);
 
 const STATUS_TO_CODE: Record<number, PluginErrorCode> = {
   401: PluginError.AuthRequired,
@@ -47,16 +42,6 @@ const STATUS_TO_CODE: Record<number, PluginErrorCode> = {
   429: PluginError.RateLimited,
   503: PluginError.Cloudflare,
 };
-
-const CHALLENGE_TITLES = [
-  'bot verification',
-  'you are being redirected...',
-  'un instant...',
-  'one moment...',
-  'just a moment...',
-  'redirecting...',
-  'attention required! | cloudflare',
-];
 
 function getHostnameBase(url: string): string {
   const match = url.match(/^https?:\/\/([^/?#]+)/i);
@@ -71,7 +56,6 @@ function getHostnameBase(url: string): string {
   return parts.join('.');
 }
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function createPluginError(
   code: PluginErrorCode,
   options?: PluginErrorOptions,
@@ -82,14 +66,13 @@ export function createPluginError(
   error.code = code;
   if (options?.status !== undefined) {
     error.status = options.status;
-  }
+  } else if (code === PluginError.RateLimited) error.status = 429;
   if (options?.url) {
     error.url = options.url;
   }
   return error;
 }
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function httpError(
   status: number,
   message?: string,
@@ -107,7 +90,6 @@ export function httpError(
   });
 }
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function checkResponse(
   response: Response,
   options?: CheckResponseOptions,
@@ -125,10 +107,6 @@ export function checkResponse(
   throw httpError(response.status, options?.message, response.url || undefined);
 }
 
-/**
- * LNReader challenge heuristic, retained for compatibility. Not recommended for new V3 plugins.
- * A legitimate redirect to another subdomain can be classified as a challenge.
- */
 export function isChallengeHtml(
   html: string,
   requestUrl?: string,
@@ -141,20 +119,9 @@ export function isChallengeHtml(
       return true;
     }
   }
-  const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i);
-  const title = titleMatch ? titleMatch[1].trim().toLowerCase() : '';
-  if (!title) {
-    return false;
-  }
-  return (
-    CHALLENGE_TITLES.indexOf(title) !== -1 || /\bcloudflare\b/i.test(title)
-  );
+  return hasChallengeTitle(html);
 }
 
-/**
- * LNReader challenge heuristic, retained for compatibility. Not recommended for new V3 plugins.
- * A legitimate redirect to another subdomain can be classified as a challenge.
- */
 export function assertNoChallenge(
   html: string,
   requestUrl?: string,
@@ -170,7 +137,6 @@ export function assertNoChallenge(
   }
 }
 
-/** LNReader compatibility API. Not recommended for new Nekori V3 plugins. */
 export function isPluginError(error: unknown): error is PluginErrorInstance {
   if (!(error instanceof Error)) {
     return false;

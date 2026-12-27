@@ -28,7 +28,7 @@ validators are authoritative when a host revision differs from this guide.
 ## Start with the public SDK
 
 Import author functions and types from `@nekori/api/plugin`. This exports `definePlugin`, enums,
-`PluginDefinition`, `Context`, input/result types, validators, error helpers and cancellation helpers.
+`PluginDefinition`, `Context`, input/result types, validators, response reading and cancellation helpers.
 The [export list](../../packages/api/src/sdk.ts) is the full surface. Root `@nekori/api` is primarily
 for host initialization; RN entries are host bindings. Do not import implementation files through
 package deep paths, instantiate a second SDK in your bundle or add legacy `@libs/*` methods to V3.
@@ -364,10 +364,10 @@ before parsing and handle site-specific meanings explicitly. Preserve failures: 
 authentication errors, cancellation, bad markup or transport failures into successful empty
 chapters/pages.
 
-The [LNReader-compatible error helpers](../../packages/api/src/sdk/plugin-error.ts), including
-`PluginError`, `checkResponse`, `isChallengeHtml` and `assertNoChallenge`, are retained for
-compatibility and are not recommended for new V3 plugins. Their challenge heuristic can flag
-legitimate redirects between subdomains. Prefer explicit HTTP and site-specific checks.
+Use `readSourceText(response)` to check HTTP success and read text. It throws an ordinary
+`Error` with the HTTP status and available URL. Passing the request URL as a second
+argument also checks for known challenge page titles. Handle a site-specific listing 404
+before reading the body. Use `response.json()` directly after checking status for JSON.
 
 Use `ctx.fetch`, pass `ctx.signal` to external managed work such as `webview.run`, and await it.
 `delay(ms, ctx.signal)` is a cancellable host-task delay; `yieldToHost(ctx.signal)` cooperatively
@@ -464,4 +464,4 @@ is a contract stress case with deliberately opaque identities, not a website scr
 - [Plugin WebView guide and platform validation](../webview.md)
 - [Public author exports](../../packages/api/src/sdk.ts), [operation/event types](../../packages/api/src/sdk/plugin-types.ts), [enums](../../packages/api/src/sdk/enums.ts)
 - [Manifest](../../packages/api/src/sdk/manifest-types.ts), [inputs](../../packages/api/src/sdk/input-types.ts), [contexts/storage](../../packages/api/src/sdk/context-types.ts), [results](../../packages/api/src/sdk/content-types.ts)
-- [Registration validation](../../packages/api/src/sdk/registration.ts), [content validation](../../packages/api/src/schema/content.ts), [input schema validation](../../packages/api/src/schema/schema.ts), [errors](../../packages/api/src/sdk/plugin-error.ts)
+- [Registration validation](../../packages/api/src/sdk/registration.ts), [content validation](../../packages/api/src/schema/content.ts), [input schema validation](../../packages/api/src/schema/schema.ts), [response reading](../../packages/api/src/sdk/source-text.ts)

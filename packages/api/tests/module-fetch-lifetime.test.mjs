@@ -190,7 +190,6 @@ test('an unavailable AbortSignal.any preserves a pending stream without changing
   }
 });
 test('an actual @libs/fetch import releases the shared caller across completed plugin calls', async () => {
-  const NodeCrypto = await import('node:crypto');
   const caller = new AbortController();
   let calls = 0;
   const host = {
@@ -204,32 +203,24 @@ test('an actual @libs/fetch import releases the shared caller across completed p
       },
       { responseBodyBuffered: true },
     ),
-    modules: ({ createCompatibilityModules }) => ({
-      ...createCompatibilityModules({ Buffer, NodeCrypto }),
-      '@fixture/caller': { signal: caller.signal },
-    }),
+    modules: { '@fixture/caller': { signal: caller.signal } },
   };
   const runtime = init(host);
   await runtime.load(
     'fixture',
-    v3Source({
-      methods: `
-    async search({ctx,query}) {
-      const {fetchApi}=require('@libs/fetch');
-      const {signal}=require('@fixture/caller');
-      const text=await (await fetchApi(ctx.baseUrl,{signal})).text();
-      return {items:[{path:query,title:text}],hasNextPage:false};
-    },`,
-    }),
+    `const {fetchApi}=require("@libs/fetch");
+    const {signal}=require("@fixture/caller");
+    module.exports.default = {
+      id:"fixture", name:"Fixture", site:"https://example.org", version:"1",
+      async parseChapter(){ return (await fetchApi(this.site,{signal})).text(); }
+    }`,
   );
   try {
     for (let i = 0; i < 8; i++) {
-      const result = await runtime.call('plugin.search', {
-        id: 'fixture',
-        query: 'probe',
-        page: 1,
+      const result = await runtime.call('plugin.chapter', {
+        id: 'fixture', path: '/chapter', work: '/book',
       });
-      assert.equal(result.items[0].title, 'ok');
+      assert.equal(result.html, 'ok');
       assert.equal(getEventListeners(caller.signal, 'abort').length, 0);
     }
     assert.equal(calls, 8);

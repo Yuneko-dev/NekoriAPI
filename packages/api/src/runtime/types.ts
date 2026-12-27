@@ -1,4 +1,3 @@
-import type { CryptoBindings } from '../legacy/noble-wrapper';
 import type { CompiledHostPermissions } from '../schema/host-permissions';
 import type { Change, CoreIdentity, JsonValue, PluginStorage } from '../sdk';
 import type { createLNReaderWebViewFetch } from '../webview/lnreader';
@@ -22,8 +21,6 @@ export interface StorageCommitPreview {
 export interface ModuleCapabilities {
   readonly enforceHostPermissions?: boolean;
   readonly fetch: typeof fetch;
-  readonly isLNReader?: () => boolean;
-  createCompatibilityModules(crypto: CryptoBindings): Record<string, unknown>;
   createCookies(bindings: CookieCapabilityBindings): CookieFacade;
   assertActive(): void;
   getRequestPolicy(): {

@@ -40,9 +40,9 @@ during compilation without pretending remote HTML has a known TypeScript type.
 ```ts
 import { load } from 'cheerio';
 import {
-  assertNoChallenge, ChapterLayout, ChapterState, checkResponse, ContentWarning,
-  createPluginError, definePlugin, HomepageType, InputType, NekoriEvents,
-  PluginError, PluginLanguage,
+  ChapterLayout, ChapterState, ContentWarning,
+  definePlugin, HomepageType, InputType, NekoriEvents,
+  PluginLanguage, readSourceText,
   type Chapter, type Context, type Page, type Values, type Work,
 } from '@nekori/api/plugin';
 
@@ -52,21 +52,18 @@ function requestUrl(ctx: Context, path: string): URL {
 }
 
 async function readDocument(ctx: Context, url: URL) {
-  const response = checkResponse(await ctx.fetch(url.href, {
+  const response = await ctx.fetch(url.href, {
     signal: ctx.signal,
     headers: { Accept: 'text/html' },
-  }));
-  const html = await response.text();
+  });
+  const html = await readSourceText(response, url.href);
   const responseUrl = response.url || url.href;
-  assertNoChallenge(html, url.href, responseUrl);
   return { html, responseUrl };
 }
 
 function required(value: string | undefined, field: string): string {
   if (value === undefined || value.trim() === '') {
-    throw createPluginError(PluginError.InvalidResponse, {
-      message: `Missing ${field}; the source markup may have changed.`,
-    });
+    throw new Error(`Missing ${field}; the source markup may have changed.`);
   }
   return value; // In particular, do not trim/normalize identity strings.
 }
@@ -159,7 +156,7 @@ export default definePlugin({
       if (src) $(image).attr('src', new URL(src, result.responseUrl).href);
     });
     if (!content.text().trim()) {
-      throw createPluginError(PluginError.EmptyContent);
+      throw new Error('Empty chapter');
     }
     return { state: ChapterState.Ready, html: required(content.html() ?? undefined, 'chapter HTML') };
   },
@@ -167,7 +164,7 @@ export default definePlugin({
 }, events => {
   events.handle(NekoriEvents.HomepageAction, async ({ ctx, action, page, filters }) => {
     if (action.type === HomepageType.Custom) {
-      throw createPluginError(PluginError.InvalidResponse);
+      throw new Error('Unexpected homepage action');
     }
     const url = requestUrl(ctx, action.type === HomepageType.Latest ? '/latest' : '/popular');
     applyPage(url, page, filters);

@@ -1,4 +1,4 @@
-import { isChallengeHtml } from '../sdk/plugin-error';
+import { isChallengeHtml } from '../legacy/plugin-error';
 import { hiddenOrigin } from './api';
 import { createWebViewQueue } from './lnreader-queue';
 import {

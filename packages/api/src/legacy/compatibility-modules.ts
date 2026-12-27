@@ -1,23 +1,48 @@
-import * as pluginError from '../sdk/plugin-error';
+import { defaultCover } from '../react-native/constants';
+import { FilterTypes } from '../react-native/filter-types';
+import type { RuntimeBindings } from '../runtime/types';
+import { WorkStatus } from '../sdk';
 import { createFetchHelpers } from './create-fetch';
 import { isUrlAbsolute } from './is-absolute-url';
 import { createNobleWrapper, type CryptoBindings } from './noble-wrapper';
+import * as pluginError from './plugin-error';
 
-/** Module names shared by the development host and Android. Fetch belongs to one loaded source. */
+const NovelStatus = { ...WorkStatus, STUB: WorkStatus.Stub };
+const PluginContentType = {
+  NOVEL: 'novel',
+  IMAGE: 'image',
+  VIDEO: 'video',
+  MIXED: 'mixed',
+};
+const PluginContentWarning = { UNSPECIFIED: 0, SAFE: 1, MIXED: 2, NSFW: 3 };
+
+/** Only the CommonJS resolver for older bundles requests these modules. */
 export function createCompatibilityModules(
-  crypto: CryptoBindings,
-  fetch: typeof globalThis.fetch,
-  native?: { getUserAgent(): string; isLNReader?: () => boolean },
-) {
-  const { aes, utils } = createNobleWrapper(crypto);
+  fetchForModules: typeof fetch,
+  fetchViaWebview: RuntimeBindings['fetchViaWebview'],
+  hostUtils: unknown,
+): Record<string, unknown> {
+  const crypto = hostUtils as CryptoBindings | undefined;
+  const helpers =
+    crypto?.Buffer && crypto.NodeCrypto
+      ? createNobleWrapper(crypto)
+      : undefined;
   return {
-    '@libs/pluginError': { ...pluginError },
+    '@libs/fetch': Object.freeze({
+      ...createFetchHelpers(fetchForModules),
+      fetchViaWebview,
+    }),
+    '@libs/pluginError': pluginError,
     '@libs/isAbsoluteUrl': { isUrlAbsolute },
-    '@libs/fetch': createFetchHelpers(
-      fetch,
-      native && { ...native, Buffer: crypto.Buffer },
-    ),
-    '@libs/utils': utils,
-    '@nekori/aes': aes,
+    '@libs/novelStatus': { NovelStatus },
+    '@libs/filterInputs': { FilterTypes },
+    '@libs/defaultCover': { defaultCover },
+    '@libs/utils': helpers?.utils,
+    '@libs/aes': helpers && { gcm: helpers.aes.gcm },
+    '@nekori/aes': helpers?.aes,
+    '@nekori/pluginMetadata': {
+      ContentType: PluginContentType,
+      ContentWarning: PluginContentWarning,
+    },
   };
 }

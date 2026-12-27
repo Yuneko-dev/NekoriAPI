@@ -50,25 +50,20 @@ const frame = new Uint8Array(5 + payload.length);
 new DataView(frame.buffer).setUint32(1, payload.length);
 frame.set(payload, 5);
 
-test('imported fetchProto takes its dialect at call time; wire bytes and returned values match each host', async () => {
+test('legacy fetchProto sends binary frames and returns the original protobuf message', async () => {
   const calls = [];
-  let lnReader = false;
-  const { fetchProto } = createFetchHelpers(
-    async (_url, request) => {
-      calls.push(request);
-      return new Response(frame);
-    },
-    { getUserAgent: () => 'test', Buffer, isLNReader: () => lnReader },
-  );
+  const { fetchProto } = createFetchHelpers(async (_url, request) => {
+    calls.push(request);
+    return new Response(frame);
+  });
   const init = {
     method: 'PUT',
     headers: { 'Content-Type': 'application/custom', 'X-Plugin': 'yes' },
   };
-  lnReader = true;
   const ln = await fetchProto(config, 'https://example.invalid', init);
   const first = calls[0];
   assert.equal(first.method, 'PUT');
-  assert.deepEqual(new Uint8Array(first.body), frame);
+  assert.deepEqual(first.body, frame);
   assert.equal(
     new Headers(first.headers).get('Content-Type'),
     'application/custom',
@@ -80,28 +75,12 @@ test('imported fetchProto takes its dialect at call time; wire bytes and returne
   assert.equal(ln.count.toString(), '17');
   assert.equal(Object.hasOwn(ln, 'absent'), false);
 
-  lnReader = false;
-  const nk = await fetchProto(config, 'https://example.invalid', init);
-  assert.equal(calls[1].method, 'POST');
-  assert.equal(calls[1].body, Buffer.from(frame).toString('base64'));
-  assert.equal(calls[1].headers.get('X-Binary-Base64'), 'true');
+  await fetchProto(config, 'https://example.invalid');
   assert.equal(
     calls[1].headers.get('Content-Type'),
     'application/grpc-web+proto',
   );
-  assert.equal(typeof nk.toJSON, 'undefined');
-  assert.equal(nk.stage, 'ACTIVE');
-  assert.equal(nk.data, '/w==');
-  assert.equal(nk.count, '17');
-  assert.equal(nk.absent, '');
-
-  lnReader = true;
-  await fetchProto(config, 'https://example.invalid');
-  assert.equal(
-    calls[2].headers.get('Content-Type'),
-    'application/grpc-web+proto',
-  );
-  assert.equal(calls[2].headers.get('X-Binary-Base64'), null);
+  assert.equal(calls[1].headers.get('X-Binary-Base64'), null);
 });
 test('fetchText uses the native FileReader for an explicit GBK response, retaining normal UTF-8', async t => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'FileReader');
@@ -124,10 +103,8 @@ test('fetchText uses the native FileReader for an explicit GBK response, retaini
     else delete globalThis.FileReader;
   });
   const gbk = Uint8Array.of(0xd6, 0xd0, 0xce, 0xc4);
-  const { fetchText } = createFetchHelpers(
-    async url => new Response(url.endsWith('gbk') ? gbk : 'text'),
-    { getUserAgent: () => 'test', Buffer },
-  );
+  const { fetchText } = createFetchHelpers(async url =>
+    new Response(url.endsWith('gbk') ? gbk : 'text'));
   assert.equal(
     await fetchText('https://example.invalid/gbk', undefined, 'GBK'),
     '\u4e2d\u6587',
@@ -136,30 +113,18 @@ test('fetchText uses the native FileReader for an explicit GBK response, retaini
   assert.equal(read, 1);
 });
 
-test('portable compatibility modules use the loaded source fetch and host crypto', async () => {
-  let modules;
-  const runtime = init({
-    modules: scope => modules = scope.createCompatibilityModules({Buffer, NodeCrypto}),
-    fetch: async (_, request) => {
-      assert.deepEqual(request.body, frame);
-      assert.equal(request.headers.get('X-Binary-Base64'), null);
-      return new Response(frame);
-    },
-  });
-  await runtime.load('compat', `module.exports.default = {
-    id:'compat', name:'Compatibility', version:'1', site:'https://example.invalid',
-    popularNovels(){return []}, parseChapter(){return ''}, parseNovel(){return {}}
-  };`);
-  const {fetchProto, fetchApi} = modules['@libs/fetch'];
-  const result = await fetchProto(config, 'https://example.invalid');
-  assert.equal(result.stage, 1);
-  assert.equal(typeof result.toJSON, 'function');
-  const {utf8ToBytes, bytesToUtf8} = modules['@libs/utils'];
-  assert.equal(bytesToUtf8(utf8ToBytes('Việt')), 'Việt');
-  assert.equal(modules['@libs/isAbsoluteUrl'].isUrlAbsolute('//example.invalid'), true);
-  const {gcm} = modules['@nekori/aes'];
-  const cipher = gcm(new Uint8Array(16), new Uint8Array(12));
-  assert.deepEqual(cipher.decrypt(cipher.encrypt(frame)), frame);
-  await runtime.remove('compat');
-  await assert.rejects(fetchApi('https://example.invalid'));
+test('only the legacy resolver binds the host cipher and UTF-8 helpers', async () => {
+  const runtime = init({modules: { '@nekori/utils': { Buffer, NodeCrypto } }});
+  const source = await runtime.load('compat', `
+    const {utf8ToBytes, bytesToUtf8} = require('@libs/utils');
+    const {gcm} = require('@nekori/aes');
+    if (gcm !== require('@libs/aes').gcm) throw Error('Inconsistent AES bindings');
+    module.exports.default = {
+      id:'compat', name:'Compatibility', version:'1', site:'https://example.invalid',
+      parseChapter() {
+        const cipher = gcm(new Uint8Array(16), new Uint8Array(12));
+        return bytesToUtf8(cipher.decrypt(cipher.encrypt(utf8ToBytes('Việt'))));
+      }
+    };`);
+  assert.equal((await source.chapter({path:'/1', work:'/work'})).html, 'Việt');
 });

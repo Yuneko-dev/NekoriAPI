@@ -790,3 +790,42 @@ test('every bound canonical operation and matching RPC finalizes storage on succ
     assert.deepEqual(flushes, ['fixture'], 'metadata ' + fail);
   }
 });
+
+test('V3 cannot capture legacy modules before, during or after registration', async () => {
+  const names = ['@libs/storage', '@libs/fetch', '@libs/pluginError', '@libs/isAbsoluteUrl',
+    '@libs/aes', '@nekori/plugin', '@nekori/pluginMetadata', '@nekori/aes'];
+  for (const v3Only of [false, true]) {
+    const warnings = [];
+    const runtime = init({
+      v3Only,
+      warn: message => warnings.push(message),
+      modules: Object.fromEntries(names.map(name => [name, {}])),
+    });
+    const source = await runtime.load('fixture', v3Source({
+      registration: 'if (' + JSON.stringify(names) + '.some(name => require(name) !== undefined)) throw Error("legacy import");',
+      methods: 'chapter() { return {state:"ready",html:typeof require("@libs/fetch")}; },',
+    }));
+    assert.equal((await source.chapter({path:'/1', work:'/work'})).html, 'undefined');
+    assert.equal(warnings.length, names.length + 1);
+    await runtime.remove('fixture');
+    if (!v3Only) {
+      await assert.rejects(runtime.load('fixture', 'const captured=require("@libs/fetch");' + v3Source()),
+        /V3 plugins cannot import @libs\/fetch/);
+    }
+  }
+});
+
+test('LNReader and older Nekori sources retain their private helpers', async () => {
+  for (const version of [undefined, 1, 2]) {
+    const runtime = init({warn() {}});
+    const source = await runtime.load('legacy', `
+      const {fetchApi,fetchText,fetchProto,fetchViaWebview} = require('@libs/fetch');
+      if (![fetchApi,fetchText,fetchProto,fetchViaWebview].every(fn => typeof fn === 'function')) throw Error('fetch');
+      if (!require('@libs/isAbsoluteUrl').isUrlAbsolute('//example.org')) throw Error('URL');
+      const {createPluginError, PluginError} = require('@libs/pluginError');
+      if (createPluginError(PluginError.RateLimited).status !== 429) throw Error('status');
+    ` + legacySource(version));
+    assert.equal(source.metadata.id, 'legacy');
+    await runtime.remove('legacy');
+  }
+});

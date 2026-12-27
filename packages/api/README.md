@@ -17,10 +17,9 @@ Git artifact and host integration separately; it provides no sandbox, native or 
 | `@nekori/api/react-native/storage` | RN storage factory and binding types |
 
 These are the complete public package entries. Legacy/runtime/helper deep-import subpaths and
-native-DTO aliases are not supported. Plugin `require('@libs/*')` compatibility modules are supplied
-at evaluation time; they are not public package subpaths or host RPCs. They preserve LNReader
-behavior and are not recommended for new V3 plugins. The same distinction applies
-to the virtual [plugin WebView](../../docs/webview.md). Missing optional modules warn and return
+native-DTO aliases are not supported. Only legacy bundles can use `@libs/*` through the
+private CommonJS resolver. Authored V3 sources use `ctx.fetch`, `ctx.storage` and the
+[plugin WebView](../../docs/webview.md). Missing optional modules warn and return
 `undefined`. The runtime executes the bundle as JavaScript. Only load code the host trusts.
 
 ## Author a V3 plugin
@@ -461,12 +460,12 @@ The optional `@nekori/api/react-native` export provides `createReactNativeModule
 libraries are private package implementation details. RN factories need native cookie, user-agent,
 fetch and storage bindings; they do not start RN or install Android/native dependencies.
 
-The portable host can spread `scope.createCompatibilityModules({ Buffer, NodeCrypto })`
-into its per-source `modules` callback. This supplies the same error, URL, fetch, UTF-8 and
-AES helpers as Android using the host's buffer and cipher providers. Electron keeps binary
-protobuf requests. The RN factory selects the original LNReader or Nekori wire format at call time.
-
 ## Legacy compatibility
+
+The resolver provides `@libs/fetch`, including `fetchViaWebview`, and `@libs/pluginError`
+only for legacy code. `fetchProto` sends a binary gRPC-web frame and returns the decoded
+protobuf message. The transport supplies request headers. The V3 SDK omits these helpers.
+A V3 bundle that captured a legacy module before identifying itself is rejected at load.
 
 With `v3Only` off, bundles without `apiVersion` enter the private adapter. Explicit API versions
 other than 3 reject. A supplied legacy `minApiVersion` must be an integer from 1 to 3 at load;

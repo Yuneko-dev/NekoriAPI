@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as sdk from '../src/sdk.ts';
 import { test } from 'node:test';
 import {
   PluginError,
@@ -8,7 +9,7 @@ import {
   httpError,
   isChallengeHtml,
   isPluginError,
-} from '../src/sdk.ts';
+} from '../src/legacy/plugin-error.ts';
 
 test('createPluginError attaches structured metadata and matches isPluginError', () => {
   const err = createPluginError(PluginError.RateLimited, {
@@ -103,4 +104,16 @@ test('single-label redirect hosts are compared and reported with the final URL',
   assert.doesNotThrow(() => assertNoChallenge('<p>OK</p>', 'http://reader/a', 'http://reader/b'));
   assert.throws(() => assertNoChallenge('', 'http://reader/a', 'http://login/b', 'Sign in'),
     err => isPluginError(err) && err.url === 'http://login/b' && err.message === 'Sign in');
+});
+
+test('the author SDK reads text without publishing the legacy error contract', async () => {
+  for (const name of ['PluginError','createPluginError','httpError','checkResponse','isPluginError',
+    'isChallengeHtml','hasChallengeTitle','assertNoChallenge','fetchProto','fetchText','fetchApi'])
+    assert.equal(name in sdk, false, name);
+  assert.equal(await sdk.readSourceText(new Response('book')), 'book');
+  const url = 'https://example.org/work';
+  await assert.rejects(sdk.readSourceText(new Response('', {status:429}), url),
+    error => error.status === 429 && error.url === url && !('code' in error));
+  await assert.rejects(sdk.readSourceText(new Response('<title>Just a moment...</title>'), url),
+    error => error.status === 403 && error.url === url);
 });

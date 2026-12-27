@@ -23,7 +23,7 @@ export interface CryptoBindings {
   Buffer: {
     from(value: ArrayBufferLike, offset: number, length: number): Uint8Array;
     from(value: string, encoding: 'utf8'): Uint8Array;
-    from(value: Uint8Array): { toString(encoding: 'utf8' | 'base64'): string };
+    from(value: Uint8Array): { toString(encoding: 'utf8'): string };
   };
   NodeCrypto: {
     createCipheriv(algorithm: string, key: Uint8Array, iv: Uint8Array): unknown;
