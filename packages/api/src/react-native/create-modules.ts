@@ -5,38 +5,22 @@ import {
 } from 'html-entities';
 import { Parser } from 'htmlparser2';
 import { Buffer } from 'react-native-nitro-buffer';
-import NodeCrypto from 'react-native-quick-crypto';
+import NodeCrypto, {
+  createCipheriv,
+  createDecipheriv,
+} from 'react-native-quick-crypto';
 import { decode, encode } from 'urlencode';
 
+import { createCompatibilityModules } from '../legacy/compatibility-modules';
 import dayjs from '../legacy/dayjs';
-import { isUrlAbsolute } from '../legacy/is-absolute-url';
 import {
   type CookieCapabilityBindings,
   createCookiePolicyFacade,
 } from '../runtime/cookie-policy';
 import type { ModuleCapabilities } from '../runtime/types';
-import {
-  assertNoChallenge,
-  checkResponse,
-  createPluginError,
-  httpError,
-  isChallengeHtml,
-  isPluginError,
-  PluginError,
-  WorkStatus,
-} from '../sdk';
+import { WorkStatus } from '../sdk';
 import { defaultCover } from './constants';
-import { createFetchHelpers } from './create-fetch';
 import { FilterTypes } from './filter-types';
-import {
-  bytesToUtf8,
-  cbc,
-  cfb,
-  ctr,
-  ecb,
-  gcm,
-  utf8ToBytes,
-} from './noble-wrapper';
 import {
   NodeHtmlMarkdown,
   PostProcessResult,
@@ -52,17 +36,20 @@ const PluginContentType = {
 };
 const PluginContentWarning = { UNSPECIFIED: 0, SAFE: 1, MIXED: 2, NSFW: 3 };
 export interface ModuleBindings
-  extends Omit<ModuleCapabilities, 'createCookies'> {
+  extends Omit<
+    ModuleCapabilities,
+    'createCookies' | 'createCompatibilityModules'
+  > {
   getUserAgent(): string;
   cookies: CookieCapabilityBindings;
 }
 /** Shared module surface for the pinned RN/Hermes host; native capabilities are injected. */
 export function createReactNativeModules(bindings: ModuleBindings) {
   const { getUserAgent, cookies, fetch: fetchDelegate } = bindings;
-  const { fetchApi, fetchText, fetchProto } = createFetchHelpers(
-    getUserAgent,
+  const compatibility = createCompatibilityModules(
+    { Buffer, NodeCrypto: { createCipheriv, createDecipheriv } },
     fetchDelegate,
-    bindings.isLNReader,
+    { getUserAgent, isLNReader: bindings.isLNReader },
   );
   const packages: Record<string, unknown> = {
     htmlparser2: { Parser },
@@ -70,21 +57,10 @@ export function createReactNativeModules(bindings: ModuleBindings) {
     dayjs: dayjs,
     urlencode: { encode, decode },
     '@libs/novelStatus': { NovelStatus },
-    '@libs/pluginError': {
-      PluginError,
-      createPluginError,
-      httpError,
-      checkResponse,
-      isChallengeHtml,
-      assertNoChallenge,
-      isPluginError,
-    },
-    '@libs/fetch': { fetchApi, fetchText, fetchProto },
-    '@libs/isAbsoluteUrl': { isUrlAbsolute },
+    ...compatibility,
     '@libs/filterInputs': { FilterTypes },
     '@libs/defaultCover': { defaultCover },
-    '@libs/aes': { gcm },
-    '@libs/utils': { utf8ToBytes, bytesToUtf8 },
+    '@libs/aes': { gcm: compatibility['@nekori/aes'].gcm },
   };
 
   const nekoriPackages: Record<string, unknown> = {
@@ -92,16 +68,6 @@ export function createReactNativeModules(bindings: ModuleBindings) {
       NodeHtmlMarkdown,
       PostProcessResult,
       TranslatorCollection,
-    },
-    /**
-     * @deprecated Use "@nekori/utils > NodeCrypto" instead
-     */
-    '@nekori/aes': {
-      ctr,
-      ecb,
-      cbc,
-      cfb,
-      gcm,
     },
     '@nekori/utils': {
       Buffer,

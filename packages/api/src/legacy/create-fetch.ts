@@ -1,5 +1,6 @@
 import { parse as parseProto } from 'protobufjs';
-import { Buffer } from 'react-native-nitro-buffer';
+
+import type { CryptoBindings } from './noble-wrapper';
 
 export type FetchInit = {
   headers?: Record<string, string> | Headers;
@@ -17,11 +18,16 @@ export interface ProtoRequestInit {
 }
 
 export function createFetchHelpers(
-  getUserAgent: () => string,
   fetchDelegate: typeof fetch,
-  isLNReader?: () => boolean,
+  native?: {
+    getUserAgent(): string;
+    isLNReader?: () => boolean;
+    Buffer: CryptoBindings['Buffer'];
+  },
 ) {
   const makeInit = (init?: FetchInit) => {
+    // Electron's IPC transport applies its own headers.
+    if (!native) return init;
     const defaultHeaders = {
       Connection: 'keep-alive',
       Accept: '*/*',
@@ -29,7 +35,7 @@ export function createFetchHelpers(
       'Sec-Fetch-Mode': 'cors',
       'Accept-Encoding': 'gzip, deflate',
       'Cache-Control': 'max-age=0',
-      'User-Agent': getUserAgent(),
+      'User-Agent': native.getUserAgent(),
     };
     if (init?.headers) {
       if (init.headers instanceof Headers) {
@@ -74,6 +80,7 @@ export function createFetchHelpers(
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       // Hermes TextDecoder does not cover legacy charsets such as Lewen's GBK.
       if (
+        native &&
         encoding &&
         !/^utf-?8$/i.test(encoding.trim()) &&
         typeof FileReader !== 'undefined'
@@ -89,21 +96,22 @@ export function createFetchHelpers(
       }
       return new TextDecoder(encoding).decode(await res.arrayBuffer());
     } catch (e) {
-      console.error(`fetchText failed for ${url}:`, e);
+      if (native) console.error(`fetchText failed for ${url}:`, e);
       return '';
     }
   };
 
   /**
-   * Encodes and decodes the gRPC-web frame used by LNReader protobuf plugins while still sending the
-   * request through RN Fetch. Trailer frames are ignored; the first uncompressed data frame wins.
+   * Encodes and decodes the gRPC-web frame used by LNReader protobuf plugins through the
+   * scoped host fetch. Trailer frames are ignored; the first uncompressed data frame wins.
    */
   const fetchProto = async (
     config: ProtoRequestInit,
     url: string,
     init?: FetchInit,
   ) => {
-    const lnReader = isLNReader?.() === true;
+    // Electron IPC and LNReader use binary frames. Only Nekori on RN uses a base64 envelope.
+    const binary = !native || native.isLNReader?.() === true;
     init = makeInit(init);
     const root = parseProto(config.proto).root;
     const requestType = root.lookupType(config.requestType);
@@ -121,13 +129,13 @@ export function createFetchHelpers(
     frame.set(payload, 5);
 
     // RN transports typed arrays as bytes. The string envelope is the older Nekori contract only.
-    const headers = new Headers(init.headers);
+    const headers = new Headers(init?.headers);
     // Android's network module requires a media type for a binary request.
-    if (!lnReader || !headers.has('Content-Type')) {
+    if (native && (!binary || !headers.has('Content-Type'))) {
       headers.set('Content-Type', 'application/grpc-web+proto');
     }
     let request: RequestInit;
-    if (lnReader) {
+    if (binary) {
       request = { method: 'POST', ...init, headers, body: frame };
     } else {
       headers.set('X-Binary-Base64', 'true');
@@ -135,11 +143,11 @@ export function createFetchHelpers(
         ...init,
         method: 'POST',
         headers,
-        body: Buffer.from(frame.buffer).toString('base64'),
+        body: native.Buffer.from(frame).toString('base64'),
       };
     }
     const response = await fetchDelegate(url, request);
-    if (!lnReader && !response.ok) {
+    if (!binary && !response.ok) {
       throw new Error(`fetchProto failed: HTTP ${response.status}`);
     }
 
@@ -165,7 +173,7 @@ export function createFetchHelpers(
         const decoded = responseType.decode(
           bytes.subarray(offset, offset + length),
         );
-        if (lnReader) return decoded;
+        if (binary) return decoded;
         return responseType.toObject(decoded, {
           longs: String,
           enums: String,

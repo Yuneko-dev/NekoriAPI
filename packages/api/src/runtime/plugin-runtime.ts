@@ -3,6 +3,7 @@ import {
   normalizeCatalog,
   normalizeCatalogMetadata,
 } from '../catalog/normalize';
+import { createCompatibilityModules } from '../legacy/compatibility-modules';
 import {
   assertHostPermission,
   compileRequestPolicy,
@@ -559,6 +560,8 @@ export function init(host: HostBindings = {}) {
             isLNReader,
             assertActive,
             getRequestPolicy,
+            createCompatibilityModules: crypto =>
+              createCompatibilityModules(crypto, fetchForModules),
             createCookies: native =>
               createCookiePolicyFacade(native, {
                 enforceHostPermissions:

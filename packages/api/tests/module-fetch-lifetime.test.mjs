@@ -190,22 +190,7 @@ test('an unavailable AbortSignal.any preserves a pending stream without changing
   }
 });
 test('an actual @libs/fetch import releases the shared caller across completed plugin calls', async () => {
-  const { registerHooks } = await import('node:module');
-  const shim = registerHooks({
-    resolve(specifier, context, next) {
-      return specifier === 'react-native-nitro-buffer'
-        ? { url: 'node:buffer', shortCircuit: true }
-        : next(specifier, context);
-    },
-  });
-  let createFetchHelpers;
-  try {
-    ({ createFetchHelpers } = await import(
-      '../src/react-native/create-fetch.ts'
-    ));
-  } finally {
-    shim.deregister();
-  }
+  const NodeCrypto = await import('node:crypto');
   const caller = new AbortController();
   let calls = 0;
   const host = {
@@ -219,8 +204,8 @@ test('an actual @libs/fetch import releases the shared caller across completed p
       },
       { responseBodyBuffered: true },
     ),
-    modules: ({ fetch }) => ({
-      '@libs/fetch': createFetchHelpers(() => 'Nekori fixture', fetch),
+    modules: ({ createCompatibilityModules }) => ({
+      ...createCompatibilityModules({ Buffer, NodeCrypto }),
       '@fixture/caller': { signal: caller.signal },
     }),
   };

@@ -1,21 +1,11 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
+import * as NodeCrypto from 'node:crypto';
 import test from 'node:test';
 import { parse } from 'protobufjs';
 import dayjs from '../src/legacy/dayjs.ts';
 import init from '../src/index.ts';
 
-// Only the binary buffer is native in these helpers; the requests never leave this process.
-registerHooks({
-  resolve(specifier, context, next) {
-    return specifier === 'react-native-nitro-buffer'
-      ? { url: 'node:buffer', shortCircuit: true }
-      : next(specifier, context);
-  },
-});
-const { createFetchHelpers } = await import(
-  '../src/react-native/create-fetch.ts'
-);
+import { createFetchHelpers } from '../src/legacy/create-fetch.ts';
 
 test('LNReader Day.js import parses explicit dates and preserves the chapter instant for format("LLL")', async () => {
   const runtime = init({ modules: { dayjs } });
@@ -64,12 +54,11 @@ test('imported fetchProto takes its dialect at call time; wire bytes and returne
   const calls = [];
   let lnReader = false;
   const { fetchProto } = createFetchHelpers(
-    () => 'test',
     async (_url, request) => {
       calls.push(request);
       return new Response(frame);
     },
-    () => lnReader,
+    { getUserAgent: () => 'test', Buffer, isLNReader: () => lnReader },
   );
   const init = {
     method: 'PUT',
@@ -136,8 +125,8 @@ test('fetchText uses the native FileReader for an explicit GBK response, retaini
   });
   const gbk = Uint8Array.of(0xd6, 0xd0, 0xce, 0xc4);
   const { fetchText } = createFetchHelpers(
-    () => 'test',
     async url => new Response(url.endsWith('gbk') ? gbk : 'text'),
+    { getUserAgent: () => 'test', Buffer },
   );
   assert.equal(
     await fetchText('https://example.invalid/gbk', undefined, 'GBK'),
@@ -145,4 +134,32 @@ test('fetchText uses the native FileReader for an explicit GBK response, retaini
   );
   assert.equal(await fetchText('https://example.invalid/utf8'), 'text');
   assert.equal(read, 1);
+});
+
+test('portable compatibility modules use the loaded source fetch and host crypto', async () => {
+  let modules;
+  const runtime = init({
+    modules: scope => modules = scope.createCompatibilityModules({Buffer, NodeCrypto}),
+    fetch: async (_, request) => {
+      assert.deepEqual(request.body, frame);
+      assert.equal(request.headers.get('X-Binary-Base64'), null);
+      return new Response(frame);
+    },
+  });
+  await runtime.load('compat', `module.exports.default = {
+    id:'compat', name:'Compatibility', version:'1', site:'https://example.invalid',
+    popularNovels(){return []}, parseChapter(){return ''}, parseNovel(){return {}}
+  };`);
+  const {fetchProto, fetchApi} = modules['@libs/fetch'];
+  const result = await fetchProto(config, 'https://example.invalid');
+  assert.equal(result.stage, 1);
+  assert.equal(typeof result.toJSON, 'function');
+  const {utf8ToBytes, bytesToUtf8} = modules['@libs/utils'];
+  assert.equal(bytesToUtf8(utf8ToBytes('Việt')), 'Việt');
+  assert.equal(modules['@libs/isAbsoluteUrl'].isUrlAbsolute('//example.invalid'), true);
+  const {gcm} = modules['@nekori/aes'];
+  const cipher = gcm(new Uint8Array(16), new Uint8Array(12));
+  assert.deepEqual(cipher.decrypt(cipher.encrypt(frame)), frame);
+  await runtime.remove('compat');
+  await assert.rejects(fetchApi('https://example.invalid'));
 });

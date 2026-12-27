@@ -461,6 +461,11 @@ The optional `@nekori/api/react-native` export provides `createReactNativeModule
 libraries are private package implementation details. RN factories need native cookie, user-agent,
 fetch and storage bindings; they do not start RN or install Android/native dependencies.
 
+The portable host can spread `scope.createCompatibilityModules({ Buffer, NodeCrypto })`
+into its per-source `modules` callback. This supplies the same error, URL, fetch, UTF-8 and
+AES helpers as Android using the host's buffer and cipher providers. Electron keeps binary
+protobuf requests. The RN factory selects the original LNReader or Nekori wire format at call time.
+
 ## Legacy compatibility
 
 With `v3Only` off, bundles without `apiVersion` enter the private adapter. Explicit API versions
