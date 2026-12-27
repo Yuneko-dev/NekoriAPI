@@ -4,7 +4,7 @@ import type { OperationScope } from './context-types';
 import { assertTimerDuration } from './delay';
 import { CancelReason } from './enums';
 import { bindOperationStorage } from './operation-storage';
-import { runWithSignal } from './signal';
+import { requestInitWithSignal, runWithSignal } from './signal';
 export function createOperationScope(
   options: {
     readonly signal?: AbortSignal;
@@ -86,20 +86,7 @@ export function createOperationScope(
               links.push(() => source.removeEventListener('abort', onAbort));
             }
           }
-          // Forward the original Request once: another new Request can consume its body.
-          // Preserve inherited/non-enumerable options and original accessor receivers.
-          // A fresh target also permits overriding a frozen input's own signal safely.
-          const originalInit = init ?? {};
-          const requestInit = new Proxy<RequestInit>(
-            {},
-            {
-              get(_target, key) {
-                return key === 'signal'
-                  ? child.signal
-                  : Reflect.get(originalInit, key, originalInit);
-              },
-            },
-          );
+          const requestInit = requestInitWithSignal(init, child.signal);
           // Success retains links through streaming-body use until scope close.
           return await runWithSignal(child.signal, () => {
             assertActive();

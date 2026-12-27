@@ -74,7 +74,8 @@ export interface HostBindings {
   readonly v3Only?: boolean;
   storage?: StorageBindings;
   modules?: Record<string, unknown> | ModuleFactory;
-  fetch?: typeof fetch;
+  /** Mark only a fully buffered transport (e.g. RN XHR), never a headers-first Fetch implementation. */
+  fetch?: typeof fetch & { readonly responseBodyBuffered?: boolean };
   getUserAgent?: () => string;
   core?: CoreIdentity;
   warn?: (message: string) => void;

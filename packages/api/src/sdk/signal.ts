@@ -50,3 +50,19 @@ export function runWithSignal<T>(
     );
   });
 }
+
+/** Override only signal: preserve the original Request/body, inherited init fields and accessor receivers. */
+export function requestInitWithSignal(
+  init: RequestInit | undefined,
+  signal: AbortSignal,
+): RequestInit {
+  const original = init ?? {};
+  return new Proxy<RequestInit>(
+    {},
+    {
+      get(_target, key) {
+        return key === 'signal' ? signal : Reflect.get(original, key, original);
+      },
+    },
+  );
+}

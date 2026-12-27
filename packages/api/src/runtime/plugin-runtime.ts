@@ -11,12 +11,12 @@ import {
 import {
   CancelReason,
   cloneJsonValue,
-  createOperationScope,
   NekoriEvents,
   OperationCancelledError,
   type SourcePlugin,
 } from '../sdk';
 import { bindOperationStorage } from '../sdk/operation-storage';
+import { requestInitWithSignal, runWithSignal } from '../sdk/signal';
 import { createWebViewAPI } from '../webview/api';
 import { createLNReaderWebViewFetch } from '../webview/lnreader';
 import { createWebViewQueue } from '../webview/lnreader-queue';
@@ -61,7 +61,6 @@ type Entry = {
   source: LoadedSource;
   bindings: RuntimeBindings;
   permissions?: readonly string[];
-  modulesScope: ReturnType<typeof createOperationScope>;
   policy?: ReturnType<typeof compileRequestPolicy>;
   resolvedBaseUrl?: string;
   readySchema?: OperationOptions['deliverySchema'];
@@ -397,7 +396,6 @@ export function init(host: HostBindings = {}) {
   async function settle(value: Entry) {
     value.closed = true;
     value.controller.abort(CancelReason.ScopeClosed);
-    value.modulesScope.dispose();
     value.queue.close();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -475,23 +473,74 @@ export function init(host: HostBindings = {}) {
       ),
       active: new Set<Promise<unknown>>(),
     } as Entry;
-    value.modulesScope = createOperationScope({
-      signal: value.controller.signal,
-    });
     const assertActive = () => active(value);
     const rawFetch = bindings.fetch ?? globalThis.fetch;
-    const imported = value.modulesScope.bindContext({
-      core: host.core ?? {
-        version: '3',
-        reactNativeVersion: 'unbound',
-        hermesVersion: 'unbound',
-        sdkFingerprint: '@nekori/api',
-      },
-      baseUrl: '',
-      settings: {},
-      fetch: rawFetch,
-      storage: storage.module(key).storage,
-    });
+    const fallbackSignals = new WeakMap<AbortSignal, AbortSignal>();
+    const streamSignal = (caller?: AbortSignal) => {
+      const generation = value.controller.signal;
+      if (!caller || caller === generation) return generation;
+      if (
+        typeof AbortSignal !== 'undefined' &&
+        typeof AbortSignal.any === 'function'
+      ) {
+        try {
+          return AbortSignal.any([generation, caller]);
+        } catch (error) {
+          if (!(error instanceof TypeError)) throw error;
+          // A structural abort event target may not pass a platform's brand check.
+        }
+      }
+      // Without native composition keep streams and clones cancellable without probing the body.
+      // A shared caller needs just one compatibility link until caller abort or generation unload.
+      const cached = fallbackSignals.get(caller);
+      if (cached) return cached;
+      const link = signals(value, caller);
+      if (link.signal.aborted) link.dispose();
+      else {
+        fallbackSignals.set(caller, link.signal);
+        link.signal.addEventListener(
+          'abort',
+          () => {
+            fallbackSignals.delete(caller);
+            link.dispose();
+          },
+          { once: true },
+        );
+      }
+      return link.signal;
+    };
+    const fetchForModules: typeof fetch = (input, init) => {
+      const pending = (async () => {
+        assertActive();
+        const caller =
+          init?.signal ||
+          (typeof Request !== 'undefined' && input instanceof Request
+            ? input.signal
+            : undefined);
+        checkSignal(caller);
+        // A host that explicitly resolves only after transport completion can release the link
+        // at that boundary. Never apply that assumption to an arbitrary streaming fetch.
+        const link =
+          caller && bindings.fetch?.responseBodyBuffered === true
+            ? signals(value, caller)
+            : undefined;
+        const signal = link?.signal ?? streamSignal(caller);
+        try {
+          return await runWithSignal(
+            signal,
+            () =>
+              Reflect.apply(rawFetch, bindings.fetch ? host : globalThis, [
+                input,
+                requestInitWithSignal(init, signal),
+              ]) as Promise<Response>,
+          );
+        } finally {
+          link?.dispose();
+        }
+      })();
+      void pending.catch(() => undefined);
+      return pending;
+    };
     const getRequestPolicy = () => {
       assertActive();
       if (!value.policy)
@@ -506,7 +555,7 @@ export function init(host: HostBindings = {}) {
         ? host.modules({
             enforceHostPermissions:
               host.capabilities?.enforceHostPermissions === true,
-            fetch: imported.fetch,
+            fetch: fetchForModules,
             isLNReader,
             assertActive,
             getRequestPolicy,
@@ -630,7 +679,6 @@ export function init(host: HostBindings = {}) {
     } catch (error) {
       value.closed = true;
       value.controller.abort();
-      value.modulesScope.dispose();
       value.queue.close();
       try {
         await finalize(value);
@@ -806,7 +854,6 @@ export function init(host: HostBindings = {}) {
         if (candidate) {
           candidate.closed = true;
           candidate.controller.abort();
-          candidate.modulesScope.dispose();
           candidate.queue.close();
           entries.set(key, candidate);
           owners.set(args.id, candidate.settings);

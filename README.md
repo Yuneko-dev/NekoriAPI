@@ -36,6 +36,12 @@ The optional RN bindings target React Native 0.89.1, React 19.3.1 and Hermes com
 260318099.0.9. Native capabilities, plugin builds, browser integration and reader playback are
 tested in their respective hosts. This workspace does not start those hosts.
 
+Imported fetch helpers stay cancellable when the caller aborts or the plugin unloads. The RN
+adapter releases per-request signal listeners at XHR completion (the entire body is already local).
+Portable streaming hosts keep the composed signal on the original response and its clones.
+With no native signal composition or a nonstandard caller signal, the portable fallback keeps one
+link per distinct caller and loaded generation until either aborts, not one per request.
+
 ## Consuming from Git
 
 The repository is [Yuneko-dev/NekoriAPI](https://github.com/Yuneko-dev/NekoriAPI).
