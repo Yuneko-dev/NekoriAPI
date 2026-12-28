@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
+import init from '../src/index.ts';
 import { createWebViewAPI } from '../src/webview/api.ts';
 import { createWebViewQueue } from '../src/webview/lnreader-queue.ts';
 import { createLNReaderWebViewFetch } from '../src/webview/lnreader.ts';
 import { webViewHttpStatus } from '../src/webview/page.ts';
 import { WebViewError } from '../src/webview/types.ts';
+import { v3Source } from './plugin-fixtures.mjs';
 
 function scope() {
   const controller = new AbortController();
   return {
     controller,
     value: {
+      pluginId: 'test-source',
+      getPluginName: () => 'Test source',
       signal: controller.signal,
       assertActive() {
         if (controller.signal.aborted) throw new Error('retired');
@@ -185,6 +189,9 @@ test('authored WebViews validate HTTP URLs without accepting private origin cont
     {
       allowedOrigin: 'https://unused.example',
       navigationOrigin: 'https://unused.example',
+      pluginId: 'forged',
+      pluginName: 'Forged name',
+      interactive: false,
     },
     async page => {
       await assert.rejects(page.load('file:///bad'), TypeError);
@@ -198,10 +205,69 @@ test('authored WebViews validate HTTP URLs without accepting private origin cont
   );
   assert.equal('allowedOrigin' in opened[0], false);
   assert.equal('navigationOrigin' in opened[0], false);
+  assert.equal(opened[0].pluginId, 'test-source');
+  assert.equal(opened[0].pluginName, 'Test source');
+  assert.equal(opened[0].interactive, true);
   assert.deepEqual(
     commands.map(c => c.url ?? c.baseURL),
     [url, baseURL],
   );
+});
+
+test('runtime WebViews carry the loaded owner and canonical name across source generations', async () => {
+  const opened = [];
+  const runtime = init({
+    webview: {
+      async open(_id, options) { opened.push(options); },
+      async command() { return null; },
+      async close() {},
+    },
+  });
+  const methods = `async chapter() {
+    const {webview} = require('@nekori/webview');
+    await webview.run({pluginId:'forged',pluginName:'Forged',interactive:false}, async () => {});
+    return {state:'ready',html:'<p>Read</p>'};
+  },`;
+  for (const name of ['First name', 'Replacement name']) {
+    await runtime.load('fixture', v3Source({ manifest: { name }, methods }), 'owner:key');
+    await runtime.get('owner:key').chapter({path:'chapter',work:'work'});
+  }
+  await runtime.load('legacy-owner', `
+    const {webview} = require('@nekori/webview');
+    module.exports.default = {
+      id:'legacy-metadata',name:'Legacy source',version:'1',site:'https://example.com',
+      async parseChapter() {
+        this.name = 'Mutated name';
+        await webview.run({}, async () => {});
+        return '<p>Legacy</p>';
+      }
+    };
+  `, 'legacy:key', false);
+  await runtime.get('legacy:key').chapter({path:'chapter',work:'work'});
+  assert.deepEqual(opened.map(({pluginId,pluginName,interactive}) => ({pluginId,pluginName,interactive})), [
+    {pluginId:'fixture',pluginName:'First name',interactive:true},
+    {pluginId:'fixture',pluginName:'Replacement name',interactive:true},
+    {pluginId:'legacy-owner',pluginName:'Legacy source',interactive:true},
+  ]);
+  await runtime.remove('owner:key');
+  await runtime.remove('legacy:key');
+});
+
+test('verification waits for delayed presentation before polling and retrying', async () => {
+  let present;
+  const presentation = new Promise(resolve => { present = resolve; });
+  const { read, opened } = browser([
+    challenge,
+    { onShow: () => presentation, title: 'Verified' },
+    { title: 'Chapter' },
+  ]);
+  const pending = read();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(opened.length, 2);
+  assert.equal(opened[1].evaluations, 0);
+  present();
+  assert.equal((await pending).title, 'Chapter');
+  assert.equal(opened.length, 3);
 });
 
 test('page.load guards malformed JSON status responses and page.loadHtml clears stale status', async () => {
@@ -305,6 +371,7 @@ test('hidden reads restrict navigation and reject mismatched initial and final o
   assert.equal(opened.length, 0);
   await assert.rejects(read(), /cross-origin/);
   assert.equal(opened[0].options.navigationOrigin, origin);
+  assert.equal(opened[0].options.interactive, false);
   for (const site of [
     'not-a-url',
     'ftp://example.com',
@@ -341,6 +408,10 @@ test('verification can leave the origin but only a complete, same-origin page cl
   assert.deepEqual(
     opened.map(s => s.options.navigationOrigin),
     [origin, undefined, origin],
+  );
+  assert.deepEqual(
+    opened.map(s => s.options.interactive),
+    [false, true, false],
   );
   assert.deepEqual(
     opened.map(s => s.shown),

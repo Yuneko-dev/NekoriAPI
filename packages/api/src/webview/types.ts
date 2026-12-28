@@ -62,6 +62,10 @@ export interface WebViewBackend {
   open(
     id: string,
     options: {
+      pluginId: string;
+      pluginName: string;
+      /** False only for internal LNReader DOM reads, which must not become user tabs. */
+      interactive: boolean;
       bootstrap: string;
       userAgent?: string;
       navigationOrigin?: string;

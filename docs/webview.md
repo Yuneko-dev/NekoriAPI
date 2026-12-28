@@ -38,7 +38,7 @@ export function readExample(ctx: Context) {
 - `page.loadHtml(html, {baseURL,waitUntil?})`: supplied HTML with an explicit HTTP(S) origin/base URL. Does not fetch that document URL. Subresources may use the network.
 - `page.evaluate<T>(script, args?)`: script is a JavaScript async-function **body**, with `args` as JSON; supports `await` and `return`. Returns JSON only; absent return becomes null. DOM nodes, functions, BigInt, non-finite numbers, cycles and binary/native handles reject. Generic T provides author typing, not runtime shape validation.
 - `page.waitFor(script,args?,{timeout?,interval?})`: waits for a truthy result; default timeout 30,000 ms and interval 100 ms, bounded by the enclosing run. Sequential evaluations, including Promise predicates. Retries after document navigation; script failures reject.
-- `page.show()`: presents the same live page for interaction. User closing the UI cancels the task. Android requires a foreground Activity.
+- `page.show()`: requests interaction with the same live page and resolves when it is presented. Android requires a foreground Activity; its Browser offers the user an **Open** action without navigating automatically. A pending request still uses the enclosing `run` timeout. Closing the plugin tab cancels the task; leaving Browser only detaches its presentation.
 - `page.hide()`: hides that page while preserving its document. Does not call global WebView pauseTimers. Background execution remains subject to the OS/browser.
 - `page.addInitScript(script,args?)`: synchronous JavaScript body, registered before navigation. Runs in registration order before site JavaScript, for subsequent top-level documents only. Does not wait for asynchronous work or undo prior script effects.
 
@@ -76,6 +76,9 @@ for the same origin share one prompt. Cancellation, timeout or lack of a foregro
 returns the original DOM result unchanged. Success triggers one hidden retry. A failed check
 or a retry that still shows a challenge suppresses prompts for that origin for five minutes.
 The verification budget is five minutes, subject to the enclosing host operation's deadline.
+Verification waits for `show()` to finish before inspecting the page, including when the
+challenge resolves while the user has not opened it. Delayed presentation therefore consumes
+the existing budgets; it does not restart or extend them.
 
 ## Host implementation and limits
 
@@ -84,19 +87,28 @@ from `@nekori/api`. Without a backend the module still resolves but `run` reject
 `WEBVIEW_UNAVAILABLE`. NekoriAPI owns [task cleanup](../packages/api/src/webview/api.ts),
 [page commands](../packages/api/src/webview/page.ts) and [browser scripts](../packages/api/src/webview/scripts.ts).
 
-- `open(id, {bootstrap,userAgent?,navigationOrigin?})` creates a hidden page. Install the bootstrap
+- `open(id, {pluginId,pluginName,interactive,bootstrap,userAgent?,navigationOrigin?})` creates a hidden page.
+  Identity comes from the loaded runtime owner and its canonical source-name snapshot, never
+  the page title or author-supplied run options. `interactive` is true for authored sessions
+  and LNReader verification, false only for internal LNReader DOM reads. Internal reads still
+  consume a live-page slot but must not become interactive tabs. Install the bootstrap
   before site scripts. Only the hidden LNReader read supplies a navigation origin. Scope its
   main-frame navigation, scripts and messages to that site. V3 sessions and interactive checks
   omit this field.
 - `command(id, command)` handles navigation, evaluation, init scripts and visibility. `waitFor` is
   implemented in shared code. Return serialized evaluation results with matching request IDs;
   reject results from a retired document. `load` can report a serialized `{status}`.
+  `show` may wait for the user to open the page and must resolve only once it is visible;
+  repeated pending requests for the same page share that decision. `hide` withdraws a pending
+  request (rejecting its `show`) and detaches interaction while keeping the page alive.
 - `onClosed` optionally reports native closure and returns an unsubscribe function. Make `close(id)`
   safe to repeat, including when timeout or cancellation races native page creation.
 
 Android's `PluginWebViewBackend` requires AndroidX `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER`.
 The Electron host uses per-WebContents CDP injection/evaluation and fulfills `loadHtml` at the
-HTTP(S) document URL. Both hosts cap simultaneous pages at four and clean pending work on close.
+HTTP(S) document URL. Android's configurable simultaneous-page limit defaults to four; Electron
+caps pages at four. Both hosts clean pending work on close. A `loadHtml` base URL identifies
+the supplied document's origin; it does not establish that the URL was fetched.
 
 Cancellation stops managed waits and closes the native resource; it is not a hard interruption guarantee for arbitrary JS/WASM or plugin callback code. No request interception, popup API, browser contexts, iframe automation or Playwright actionability layer is included.
 
@@ -107,6 +119,8 @@ Cancellation stops managed waits and closes the native resource; it is not a har
 - **nekori-plugins:** `npm run test:webview` runs the Chromium integration covering DOM/init order,
   async evaluation, WASM, navigation, visibility, errors, cancellation and LNReader adaptation.
 - **Android:** verify `PluginWebViewRuntimeTest` on a real device. The Vietnamese `Template` source's
-  four WebView chapters exercise delayed DOM, WASM, interactive show/hide and a configured HTTPS URL.
+  five WebView chapters cover delayed DOM, WASM, a two-step show/hide session, a configured HTTPS
+  URL and opening a hidden session manually from the plugin tab list. Repeat chapter 3 or 5 and
+  close its plugin tab to verify cancellation. Leaving Browser alone keeps a live run available.
 
 See [local consumer development](../README.md#local-consumer-development) to test local API edits.

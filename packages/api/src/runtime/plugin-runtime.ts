@@ -579,6 +579,8 @@ export function init(host: HostBindings = {}) {
       },
     };
     const webviewApi = createWebViewAPI(host.webview, {
+      pluginId: id,
+      getPluginName: () => value.runtime?.declaredName ?? id,
       getUserAgent: host.getUserAgent,
       signal: value.controller.signal,
       assertActive,

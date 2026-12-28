@@ -60,6 +60,10 @@ export class SourceRuntime {
     return this.identity.baseUrl;
   }
 
+  get declaredName(): string {
+    return this.identity.name;
+  }
+
   async metadata(
     options: OperationOptions,
   ): Promise<import('./loaded-source').RuntimeMetadata> {

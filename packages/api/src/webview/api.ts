@@ -6,6 +6,8 @@ import { type WebViewAPI, type WebViewBackend, WebViewError } from './types';
 export const hiddenOrigin = Symbol('hiddenOrigin');
 let sequence = 0;
 export interface WebViewScope {
+  readonly pluginId: string;
+  getPluginName(): string;
   readonly signal: AbortSignal;
   assertActive(): void;
   requireUrl?(url: string): void;
@@ -67,6 +69,9 @@ export function createWebViewAPI(
             'WebView task was cancelled',
           );
         opening = backend.open(id, {
+          pluginId: scope.pluginId,
+          pluginName: scope.getPluginName(),
+          interactive: navigationOrigin === undefined,
           bootstrap: webViewBootstrap(),
           userAgent: options.userAgent ?? scope.getUserAgent?.(),
           ...(navigationOrigin ? { navigationOrigin } : {}),
