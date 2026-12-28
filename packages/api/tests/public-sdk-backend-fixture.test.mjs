@@ -211,6 +211,7 @@ test('public root load returns the real frozen canonical handle and exact metada
   }
   assert.deepEqual(loaded.metadata, {
     apiVersion: 3,
+    isLNReader: false,
     id,
     name: 'Public SDK backend fixture',
     version: '3.0.0',

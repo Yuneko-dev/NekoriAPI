@@ -8,13 +8,13 @@ import { snapshotMetadata, v3Metadata } from '../src/runtime/source-metadata.ts'
 import { v3Source } from './plugin-fixtures.mjs';
 
 const metadataKeys = [
-  'apiVersion', 'id', 'name', 'version', 'lang', 'baseUrl',
+  'apiVersion', 'isLNReader', 'id', 'name', 'version', 'lang', 'baseUrl',
   'defaultContentType', 'contentWarning', 'imageRequestInit',
 ];
 
 function metadata(overrides = {}) {
   return {
-    apiVersion: 3, id: 'fixture', name: 'Fixture', version: 'nightly / historical label',
+    apiVersion: 3, isLNReader: false, id: 'fixture', name: 'Fixture', version: 'nightly / historical label',
     lang: 'arbitrary language label', baseUrl: 'local-library://raw//work?q=a#part',
     defaultContentType: 'mixed', contentWarning: 2, imageRequestInit: { headers: {} },
     ...overrides,
@@ -36,6 +36,7 @@ function assertFrozenData(value, privateObjects = []) {
     assert.equal(descriptor.configurable, false);
     if (descriptor.value !== null && typeof descriptor.value === 'object')
       assertFrozenData(descriptor.value, privateObjects);
+    else if (key === 'isLNReader') assert.equal(typeof descriptor.value, 'boolean');
     else assert.ok(['string', 'number'].includes(typeof descriptor.value), key);
   }
 }
@@ -222,6 +223,7 @@ test('metadata and asset private-field getters run once on the original objects 
     #data = metadata({ assets });
     value(key) { reads[key] = (reads[key] ?? 0) + 1; return this.#data[key]; }
     get apiVersion() { return this.value('apiVersion'); }
+    get isLNReader() { return this.value('isLNReader'); }
     get id() { return this.value('id'); }
     get name() { return this.value('name'); }
     get version() { return this.value('version'); }
@@ -286,6 +288,7 @@ function legacyMetadataSource(version) {
       ${version ? `isNekoriPlugin:true,minApiVersion:${version},` : ''}
       imageRequestInit:{method:'POST',body:'payload',headers:{x:{secret:'raw'},'uSeR-aGeNt':'source agent'}},
       origin:{secret:'private'},sourceApiVersion:1,
+      isLNReader:${Boolean(version)}, // Deliberately opposite to the evaluator's classification.
       popularNovels(){return []},searchNovels(){return []},
       parseNovel(path){return {path,name:this.name,chapters:[]}},
       parseChapter(){return ${version ? `{state:'ready',type:'novel',html:'<p>Body</p>'}` : `'<p>Body</p>'`}},
@@ -307,6 +310,7 @@ for (const version of [undefined, 1, 2]) {
     assert.equal(runtime.get('legacy'), source);
     for (const snapshot of [source.metadata, await runtime.call('plugin.metadata', { id: 'legacy' })]) {
       assertMetadata(snapshot, { privateObjects: [raw, raw.imageRequestInit, raw.imageRequestInit.headers] });
+      assert.equal(snapshot.isLNReader, version === undefined);
       assert.equal(snapshot.version, 'nightly / historical label');
       assert.equal(snapshot.lang, 'arbitrary language label');
       assert.equal(snapshot.baseUrl, raw.site);
@@ -320,6 +324,7 @@ for (const version of [undefined, 1, 2]) {
     raw.imageRequestInit = { method: 'PUT', body: 'refreshed', headers: { x: secret }, origin: raw };
     const refreshed = await runtime.call('plugin.metadata', { id: 'legacy' });
     assertMetadata(refreshed, { privateObjects: [raw, raw.imageRequestInit, raw.imageRequestInit.headers, secret] });
+    assert.equal(refreshed.isLNReader, version === undefined);
     assert.deepEqual(refreshed.imageRequestInit, { method: 'PUT', body: 'refreshed', headers: { x: '[object Object]', 'User-Agent': 'host agent' } });
     assert.equal(source.metadata.imageRequestInit.method, 'POST');
     assert.equal(source.metadata.imageRequestInit.headers.x, '[object Object]');
@@ -338,11 +343,12 @@ test('authored V3 load/get/RPC metadata stay exact while the authored manifest v
   const code = v3Source({ manifest: {
     assets: { icon: 'icon.png', customJS: 'custom.js', customCSS: 'custom.css', raw: { secret: 'private' } },
     imageRequestInit: { method: 'POST', body: 'payload', headers: { Referer: 'https://example.org/raw' }, raw: { secret: 'private' } },
-    origin: { secret: 'private' }, sourceApiVersion: 1, minApiVersion: 1,
+    origin: { secret: 'private' }, sourceApiVersion: 1, minApiVersion: 1, isLNReader: true,
   } });
   const source = await runtime.load('fixture', code);
   for (const snapshot of [source.metadata, runtime.get('fixture').metadata, await runtime.call('plugin.metadata', { id: 'fixture' }), await runtime.call('plugin.load', { id: 'fixture', code })]) {
     assertMetadata(snapshot, { assets: true, permissions: true });
+    assert.equal(snapshot.isLNReader, false);
     assert.deepEqual(Object.keys(snapshot.assets), ['icon', 'customJS', 'customCSS']);
     assert.deepEqual(snapshot.imageRequestInit, { method: 'POST', body: 'payload', headers: { Referer: 'https://example.org/raw', 'User-Agent': 'host agent' } });
   }

@@ -21,6 +21,10 @@ const canonical: CanonicalImageRequestInit = {
   headers: { 'X-Example': 'serialized value' },
 };
 const metadataRequest: CanonicalImageRequestInit = metadata.imageRequestInit;
+const runtimeDialect: boolean | undefined = metadata.isLNReader;
+const oldCacheDialect: RuntimeMetadata['isLNReader'] = undefined;
+// @ts-expect-error Dialect is readonly host metadata.
+metadata.isLNReader = true;
 
 // @ts-expect-error Canonical metadata cannot expose mutable request properties.
 metadata.imageRequestInit.body = 'changed';
@@ -93,6 +97,8 @@ const asyncLimits: PluginDefinition['rateLimits'] = async () => [
 metadata.rateLimits;
 // @ts-expect-error Request limits are absent from authored identity metadata.
 fallbackManifest.rateLimits;
+// @ts-expect-error The evaluator, not the authored manifest, supplies the dialect.
+fallbackManifest.isLNReader;
 const defaultOrigin: ChapterPayload = { origin: null };
 const compiled: CompiledHostPermissions = [
   { scheme: 'https', host: 'example.org', subdomains: false, port: '443' },
@@ -112,6 +118,8 @@ const authorRequest: ImageRequestInit = {
 void [
   canonical,
   metadataRequest,
+  runtimeDialect,
+  oldCacheDialect,
   liveHeaders,
   formBody,
   objectHeader,

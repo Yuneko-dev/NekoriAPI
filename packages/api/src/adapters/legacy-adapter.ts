@@ -140,6 +140,7 @@ export function adaptLegacy(
       version: raw.version,
       lang: raw.lang,
       apiVersion: 3 as const,
+      isLNReader,
       baseUrl,
       contentWarning: contentWarning(),
       defaultContentType: contentType(),

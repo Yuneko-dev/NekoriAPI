@@ -216,7 +216,7 @@ can pick up a new address. There is no public raw plugin, evaluator, legacy DTO 
 plugin-storage RPC. Bound operations use the same validation/projection and storage finalization
 as typed calls; unsupported optional operations reject rather than exposing a legacy method.
 
-`RuntimeMetadata` contains only `apiVersion:3`, `id`, `name`, `version`, optional `lang`, `baseUrl`,
+`RuntimeMetadata` contains only `apiVersion:3`, optional `isLNReader`, `id`, `name`, `version`, optional `lang`, `baseUrl`,
 `defaultContentType`, `contentWarning`, `imageRequestInit`, optional `hostPermissions` and optional
 source `assets`. Permissions preserve only declared patterns, including an explicit empty list.
 `assets`, when present, is `{icon?,customJS?,customCSS?}` with source output paths, not download URLs.
@@ -225,6 +225,10 @@ is detached and deeply frozen, including asset and request/header objects; it ne
 Headers object, non-string header graph or receiver reference.
 Author-local `Headers` and fetch-binding `FormData` support is separate; it does not make either
 object part of canonical metadata or widen its readonly host type.
+
+Every fresh load reports `isLNReader`: `true` for a legacy bundle evaluated as LNReader, `false` for
+legacy Nekori and authored V3 bundles. A cached record without the field means **unknown**, not
+`false`. This runtime classification is not proof that a plugin or backup will work in LNReader.
 
 Runtime metadata is not an authored `Manifest`: historical version/language labels and non-HTTP
 legacy base URLs remain source data. Normalization does not fabricate missing permissions/assets

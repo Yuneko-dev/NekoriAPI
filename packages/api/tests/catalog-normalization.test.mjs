@@ -118,6 +118,18 @@ test('source output paths remain separate from catalog URLs and lexical traversa
   assert.throws(() => normalizeCatalogMetadata({ metadata: { ...legacy, customJSFile: '../escape.js' } }), /Unsafe/);
 });
 
+test('only canonical caches preserve a known LNReader flag; missing stays unknown', () => {
+  const cache = normalizeCatalogMetadata({ metadata: { ...legacy, isLNReader: true } });
+  assert.equal(Object.hasOwn(cache.metadata, 'isLNReader'), false);
+  assert.deepEqual(normalizeCatalogMetadata({ metadata: cache }), cache);
+  for (const isLNReader of [true, false]) {
+    const known = { ...cache, metadata: { ...cache.metadata, isLNReader } };
+    assert.deepEqual(normalizeCatalogMetadata({ metadata: known }), known);
+  }
+  for (const isLNReader of ['true', null])
+    assert.throws(() => normalizeCatalogMetadata({ metadata: { ...cache, metadata: { ...cache.metadata, isLNReader } } }), /isLNReader/);
+});
+
 test('unknown/corrupt cache envelopes reject; canonical cache parsing executes no plugin', () => {
   for (const metadata of [{ schemaVersion: 2 }, { schemaVersion: 1, metadata: {} },
     { schemaVersion: 1, metadata: { ...v3, apiVersion: 2 } }])

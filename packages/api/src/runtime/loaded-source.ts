@@ -21,6 +21,8 @@ import { snapshotMetadata } from './source-metadata';
 /** Public loaded identity: runtime data, not an authored manifest or historical plugin object. */
 export interface RuntimeMetadata {
   readonly apiVersion: 3;
+  /** Whether the loaded plugin uses LNReader mode; absent in older snapshots. */
+  readonly isLNReader?: boolean;
   readonly id: string;
   readonly name: string;
   readonly version: string;

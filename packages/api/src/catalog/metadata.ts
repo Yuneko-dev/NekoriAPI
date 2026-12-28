@@ -72,6 +72,7 @@ function runtimeMetadata(
   }
   return snapshotMetadata({
     apiVersion: 3,
+    isLNReader: canonical ? raw.isLNReader : undefined,
     ...fields,
     lang,
     baseUrl,

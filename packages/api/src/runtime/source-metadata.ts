@@ -25,6 +25,7 @@ export function snapshotMetadata(
     throw new Error('Runtime metadata must be an object');
   const {
     apiVersion,
+    isLNReader,
     id,
     name,
     version,
@@ -38,6 +39,8 @@ export function snapshotMetadata(
   } = metadata as Record<string, unknown>;
   if (apiVersion !== 3)
     throw new Error('Runtime metadata apiVersion must be 3');
+  if (isLNReader !== undefined && typeof isLNReader !== 'boolean')
+    throw new Error('Runtime metadata isLNReader must be a boolean');
   // Historical labels and non-HTTP base URLs are valid runtime data.
   text(id, 'Runtime metadata id');
   text(name, 'Runtime metadata name');
@@ -71,6 +74,7 @@ export function snapshotMetadata(
   }
   return Object.freeze({
     apiVersion: 3,
+    ...(isLNReader !== undefined ? { isLNReader } : {}),
     id,
     name,
     version,
@@ -112,6 +116,7 @@ export function v3Metadata(
       version: plugin.version,
       lang: language,
       apiVersion: 3 as const,
+      isLNReader: false,
       baseUrl: plugin.baseUrl,
       contentWarning: plugin.contentWarning ?? 0,
       defaultContentType: plugin.defaultContentType ?? ContentType.Novel,

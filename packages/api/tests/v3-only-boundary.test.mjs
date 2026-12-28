@@ -35,6 +35,7 @@ const forbidden = [
 ];
 const metadataKeys = [
   'apiVersion',
+  'isLNReader',
   'id',
   'name',
   'version',
@@ -113,6 +114,12 @@ for (const format of [undefined, 1, 2, 3])
       /kind/,
     );
   });
+test('an unmarked legacy bundle using the Nekori SDK is not an LNReader source', async () => {
+  const code = "require('@nekori/plugin');\n" + legacySource();
+  const source = await init({ warn() {} }).load('legacy', code);
+  assert.equal(source.metadata.isLNReader, false);
+});
+
 test('the root exports and RPC allowlist contain only the frozen canonical contract', () => {
   assert.deepEqual(
     Object.keys(api).sort(),
